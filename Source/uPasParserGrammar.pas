@@ -2697,7 +2697,8 @@ begin
       NextToken;
       NextToken;
     end
-    else if IsDirectiveAhead(PROCEDURAL_DIRECTIVE_TOKENS) then
+    else if PeekToken in PROCEDURAL_DIRECTIVE_TOKENS then
+      // Right after the type the word can not be a name, also before '=': P: procedure stdcall = nil
       ParseChild(TRoutineDirectiveLexemeNode)
     else if (PeekToken = tkSemiColon) and (PeekToken(1) in PROCEDURAL_DIRECTIVE_TOKENS)
         and (PeekToken(2) in PROCEDURAL_DIRECTIVE_FOLLOW_TOKENS)

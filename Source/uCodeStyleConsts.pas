@@ -15,7 +15,7 @@ const
   // More issues of one file are not shown, the Build tab would become unusable
   MAX_ISSUES_PER_FILE = 100;
   // Default maximum length of a line of the rule CS1001
-  DEFAULT_MAX_LINE_LENGTH = 140;
+  DEFAULT_MAX_LINE_LENGTH = 160;
   // Size of a block read from an editor buffer
   EDITOR_READ_BLOCK_SIZE = 64 * 1024;
 

@@ -44,6 +44,9 @@ type
     procedure TestRuleDefaults;
     // Rules whose options differ from their kind: only the options that can make sense, both directions of a style
     procedure TestRuleSpecificOptions;
+    // Options for other styles than the defaults: declarations on the line of var, aligned indents, one-line blocks,
+    // required spellings; their defaults keep the default style
+    procedure TestStyleVariantOptions;
     procedure TestAssignResetSwitchOff;
     procedure TestXmlRoundTrip;
     // Missing and invalid values in XML give the default values
@@ -466,11 +469,16 @@ begin
   CheckNull(FProfile.RuleById('SpacesNot').FindOption('SpacesBefore'), 'The space before not is not set by its rule');
   CheckFalse(GetOption('SpacesNot', 'SpacesAfter').IsValidValue('AtMost:0'), 'No space after not');
 
-  // Alignment only where code is aligned in columns
-  CheckNotNull(FProfile.RuleById('SpacesAssignment').FindOption('AllowAlignment'), 'Alignment of :=');
-  CheckNotNull(FProfile.RuleById('SpacesColonDeclaration').FindOption('AllowAlignment'), 'Alignment of colons');
-  CheckNull(FProfile.RuleById('SpacesDot').FindOption('AllowAlignment'), 'No alignment of the point');
-  CheckNull(FProfile.RuleById('SpacesComma').FindOption('AllowAlignment'), 'No alignment of commas');
+  // Alignment: one general setting, every spacing rule follows it unless it overrides it
+  CheckTrue(FProfile.RuleById('Alignment').Info.WithoutLevel, 'General alignment setting');
+  CheckFalse(GetOption('Alignment', 'AllowAlignment').AsBoolean, 'No alignment by default');
+  CheckEquals('General', GetOption('SpacesAssignment', 'Alignment').DefaultValue, 'Alignment of :=');
+  CheckEquals('General', GetOption('SpacesColonVariables', 'Alignment').DefaultValue, 'Alignment of colons');
+  CheckEquals('General', GetOption('SpacesComma', 'Alignment').DefaultValue, 'Alignment of commas');
+  CheckEquals('General', GetOption('SpacesCallParentheses', 'Alignment').DefaultValue, 'Alignment of brackets');
+  CheckEquals('Forbidden', GetOption('SpacesDot', 'Alignment').DefaultValue, 'No alignment of the point');
+  CheckTrue(GetOption('SpacesComma', 'Alignment').IsValidValue('Allowed'), 'A rule can allow alignment');
+  CheckNull(FProfile.RuleById('SpacesNot').FindOption('Alignment'), 'No alignment after not');
 
   // Empty brackets only where they are possible
   CheckNotNull(FProfile.RuleById('SpacesCallParentheses').FindOption('SpacesInsideEmpty'), 'Foo()');
@@ -506,6 +514,104 @@ begin
   CheckNotNull(FProfile.RuleById('NumberLiterals').FindOption('DigitsPerGroup'), 'Decimal digit groups');
   CheckNotNull(FProfile.RuleById('NumberLiterals').FindOption('HexDigitsPerGroup'), 'Hexadecimal digit groups');
   CheckNotNull(FProfile.RuleById('SpacesPointerType').FindOption('SpacesAfter'), 'Spaces after ^ of a pointer type');
+end;
+
+procedure TestTCodeStyleProfile.TestStyleVariantOptions;
+const
+  COLON_RULES: array[0..3] of string = (
+    'SpacesColonVariables',
+    'SpacesColonParameters',
+    'SpacesColonResult',
+    'SpacesColonExceptionHandler'
+  );
+  SECTION_OPTIONS: array[0..5] of string = (
+    'Uses',
+    'Type',
+    'Const',
+    'Var',
+    'Label',
+    'ResourceString'
+  );
+  ALIGNED_INDENT_RULES: array[0..3] of string = (
+    'IndentDeclarations',
+    'IndentUsesList',
+    'IndentEnumElements',
+    'IndentArrayElements'
+  );
+  STATEMENT_INDENT_RULES: array[0..2] of string = (
+    'IndentSingleStatement',
+    'IndentCaseStatements',
+    'IndentCaseElseStatements'
+  );
+var
+  RuleId, OptionName: string;
+  Option: TCodeStyleProfileOption;
+begin
+  // The colon of declarations has a rule per context, with the default of the former single rule
+  CheckNull(FProfile.FindRule('SpacesColonDeclaration'), 'One colon rule for all contexts');
+  for RuleId in COLON_RULES do
+  begin
+    CheckEquals('Exactly:0', GetOption(RuleId, 'SpacesBefore').DefaultValue, 'Space before the colon of ' + RuleId);
+    CheckEquals('Exactly:1', GetOption(RuleId, 'SpacesAfter').DefaultValue, 'Space after the colon of ' + RuleId);
+  end;
+
+  // The first declaration of every section can be on the line of its word; uses has no option of its own
+  for OptionName in SECTION_OPTIONS do
+  begin
+    Option := GetOption('SectionFirstDeclaration', OptionName);
+    CheckEquals('NewLine', Option.DefaultValue, 'First declaration of ' + OptionName);
+    CheckTrue(Option.IsValidValue('SameLine'), 'First declaration on the line of ' + OptionName);
+  end;
+  CheckNull(FProfile.RuleById('UsesLayout').FindOption('FirstOnNewLine'), 'First unit is set with the other sections');
+
+  // Indents counted from the line or aligned with the first item or a statement
+  for RuleId in ALIGNED_INDENT_RULES do
+  begin
+    CheckEquals('Fixed', GetOption(RuleId, 'Mode').DefaultValue, 'Indent mode of ' + RuleId);
+    CheckTrue(GetOption(RuleId, 'Mode').IsValidValue('AlignedWithFirst'), 'Aligned with the first item: ' + RuleId);
+  end;
+  for RuleId in STATEMENT_INDENT_RULES do
+  begin
+    CheckEquals('Fixed', GetOption(RuleId, 'Mode').DefaultValue, 'Indent mode of ' + RuleId);
+    CheckTrue(GetOption(RuleId, 'Mode').IsValidValue('AlignedWithStatement'), 'Aligned with a statement: ' + RuleId);
+  end;
+  CheckEquals('0', GetOption('IndentConditionalBlocks', 'Indent').DefaultValue, 'No indent inside {$IFDEF}');
+  CheckTrue(GetOption('ContinuationIndent', 'Mode').IsValidValue('AlignedWithExpression'), 'Aligned with an expression');
+
+  // One-line blocks and records
+  Option := GetOption('EndPlacement', 'OwnLine');
+  CheckEquals('Always', Option.DefaultValue, 'end on a line of its own');
+  CheckTrue(Option.IsValidValue('ExceptOneLineBlocks'), 'finally Free end');
+  CheckFalse(GetOption('SemicolonBeforeEnd', 'OptionalOnSameLine').AsBoolean, 'Semicolon before end on the same line');
+  CheckNotNull(FProfile.RuleById('SameLineStatements').FindOption('AfterFinally'), 'Statement after finally');
+  CheckNotNull(FProfile.RuleById('SameLineStatements').FindOption('AfterCaseElse'), 'Statement after the else of case');
+  CheckFalse(GetOption('RecordLayout', 'AllowOneLine').AsBoolean, 'Record on one line');
+
+  // Spaces after keywords: next to a word one space is required
+  CheckFalse(GetOption('SpacesAfterKeywords', 'SpacesAfter').IsValidValue('Exactly:0'), 'No space after a keyword');
+  CheckEquals('Exactly:1', GetOption('SpacesAfterKeywords', 'SpacesAfter').DefaultValue, 'One space after a keyword');
+
+  // Parameter lists of declarations and implementations, parent types, array types and indexed properties
+  CheckEquals('Exactly:0', GetOption('SpacesImplementationParentheses', 'SpacesBeforeOpening').DefaultValue,
+      'Space before the parameters of an implementation');
+  CheckEquals('Exactly:0', GetOption('SpacesHeritageParentheses', 'SpacesBeforeOpening').DefaultValue, 'class(TObject)');
+  CheckEquals('Exactly:0', GetOption('SpacesPropertyBrackets', 'SpacesBeforeOpening').DefaultValue, 'Items[AIndex]');
+  CheckEquals('Any', GetOption('SpacesArrayTypeBrackets', 'SpacesBeforeOpening').DefaultValue, 'array [0..9] or array[0..9]');
+
+  // Case and naming
+  CheckTrue(GetOption('StandardIdentifierCase', 'Case').IsValidValue('Camel'), 'sizeOf');
+  CheckEquals(Ord(cokTextList), Ord(GetOption('IdentifierSpellings', 'Spellings').Info.Kind), 'Spellings are a list');
+  CheckEquals('', GetOption('IdentifierSpellings', 'Spellings').DefaultValue, 'No spellings by default');
+  CheckTrue(GetOption('HexDigitsCase', 'Case').IsValidValue('Consistent'), 'Hexadecimal digits consistent in a file');
+  CheckFalse(GetOption('NamesLocalVariables', 'AllowTrailingUnderscore').AsBoolean, 'type_');
+
+  // Order and comments
+  CheckNull(FProfile.RuleById('LocalSectionOrder').FindOption('NestedRoutines'), 'Nested routines are a word of the order');
+  CheckTrue(GetOption('DeclarationComments', 'Style').IsValidValue('AfterHeader'), 'Comment between the header and begin');
+  CheckTrue(GetOption('TrailingComments', 'AlignInColumn').IsValidValue('Required'), 'Comments in a column');
+  CheckEquals('BeforeUnit', GetOption('UnitHeaderComment', 'Position').DefaultValue, 'Comment before unit');
+  CheckTrue(GetOption('InterfaceGuidPlacement', 'Placement').IsValidValue('SameLine'), 'GUID on the line of the header');
+  CheckNotEquals('', GetOption('BlankLinesSeparatorComments', 'Pattern').DefaultValue, 'Pattern of separator comments');
 end;
 
 procedure TestTCodeStyleProfile.TestAssignResetSwitchOff;

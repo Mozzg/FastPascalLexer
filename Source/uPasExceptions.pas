@@ -78,6 +78,7 @@ resourcestring
   EMESSAGE_FAILED_TO_READ_FILE = 'Failed to read file (%s): %s.';
 
   EMESSAGE_GET_INDEX_OUT_OF_RANGE = 'Requested index out of range (%d).';
+  EMESSAGE_INVALID_TAB_WIDTH = 'Invalid tab width %d, it must be at least 1.';
 
   EMESSAGE_GRAMMAR_UNEXPECTED_ENDOFBLOCK = 'Unexpected end of block (%s).';
   EMESSAGE_GRAMMAR_UNEXPECTED_TOKEN = 'Unexpected token, expected %s, got %s.';

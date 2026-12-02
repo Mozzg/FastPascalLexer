@@ -145,9 +145,19 @@ type
     Message: string;
   end;
 
+  // Kind of a compiler directive token for the conditional compilation
+  TCompilerDirectiveKind = (
+    cdkNone, // not a compiler directive
+    cdkIf, // {$IF}, {$IFDEF}, {$IFNDEF}, {$IFOPT}: opens a conditional level
+    cdkElseIf,
+    cdkElse,
+    cdkEndIf, // {$ENDIF}, {$IFEND}: closes a conditional level
+    cdkOther // any other directive: {$R+}, {$DEFINE X}, {$I File.inc}
+  );
+
   // A token of the source as TPasParser keeps it. The lexer fills the position and the kind, the parser fills the layout
   // fields, which are computed from the full source text, so that code style checks see the real spacing even around
-  // the removed compiler directives.
+  // the removed compiler directives, and the conditional context of the token.
   TPasLexerMinimalState = record
     // Offset of the first character of the token in the source string, 0-based
     CurrentIndex: Cardinal;
@@ -167,12 +177,25 @@ type
     IsFirstOnLine: Boolean;
     // No token except whitespace and the line break follows the token on its line
     IsLastOnLine: Boolean;
+    // Column of the first character of the token, 1-based, with the tabs expanded to TPasParser.TabWidth
+    VisualColumn: Integer;
+    // Count of the conditional levels ({$IF...} up to {$ENDIF}) open at the token. A conditional directive gets the
+    // level it belongs to: {$IFDEF}, {$ELSE} and {$ENDIF} of an outer level have 1, the code between them too.
+    IfDepth: Integer;
+    // Kind of a compiler directive token, cdkNone for the other tokens
+    DirectiveKind: TCompilerDirectiveKind;
+    // The token is in the first branch of every conditional level around it: the code that TPasParser parses. For a
+    // conditional directive only the enclosing levels are checked, not the level of the directive itself.
+    IsInParsedBranch: Boolean;
+    // Index of the token in TPasParser.ParsedStateItem, -1 if it is not parsed: a compiler directive, a token of another
+    // branch than the first one, or a token of a line dropped from the parsed states
+    ParsedStateIndex: Integer;
 
     procedure FillFromLexer(const ALexer: TPasLexer);
     function GetColumn: Integer;
     function GetTokenLength: Integer;
 
-    // Column of the first character of the token, 1-based; a tab counts as one character
+    // Column of the first character of the token, 1-based; a tab counts as one character (see VisualColumn)
     property Column: Integer read GetColumn;
     // Length of the token text in characters
     property TokenLength: Integer read GetTokenLength;
@@ -190,8 +213,12 @@ type
     LineLength: Integer;
     // Count of the leading whitespace characters
     Indent: Integer;
+    // Width of the leading whitespace with the tabs expanded to TPasParser.TabWidth
+    VisualIndent: Integer;
     // Index of the first source token that starts on the line, -1 if none (a line inside a multi-line directive)
     FirstTokenIndex: Integer;
+    // Index of the last source token that starts on the line (usually its line break), -1 if none
+    LastTokenIndex: Integer;
     // The line contains only whitespace
     IsBlank: Boolean;
   end;
@@ -319,6 +346,11 @@ begin
   SpaceAfter := 0;
   IsFirstOnLine := False;
   IsLastOnLine := False;
+  VisualColumn := 0;
+  IfDepth := 0;
+  DirectiveKind := cdkNone;
+  IsInParsedBranch := False;
+  ParsedStateIndex := -1;
 end;
 
 function TPasLexerMinimalState.GetColumn: Integer;

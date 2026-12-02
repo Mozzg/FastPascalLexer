@@ -6,7 +6,7 @@ After every compilation of a project it checks the code style of the project mod
 `TPasParser` and adds the issues to the Build tab of the message view, like the compiler messages:
 
 ```
-[CodeStyle Warning] uMain.pas(12): CS1001 Line is 152 characters long, the limit is 140
+[CodeStyle Warning] uMain.pas(12): CS1001 Line is 172 characters long, the limit is 160
 [CodeStyle Hint] uOther.pas(40): CS0001 Code style is not checked, the parser failed: ...
 Code style: 12 file(s) checked in 35 ms, 3 warning(s), 1 hint(s)
 ```
@@ -101,7 +101,7 @@ they can be used by unit tests and console tools.
 
 | Code   | Kind    | Rule                                         | Settings (XML)                 |
 |--------|---------|----------------------------------------------|--------------------------------|
-| CS1001 | lines   | A line is not longer than the limit           | `Enabled`, `MaxLength` (140)   |
+| CS1001 | lines   | A line is not longer than the limit           | `Enabled`, `MaxLength` (160)   |
 | CS1002 | tree    | The `with` statement is forbidden             | `Enabled`                      |
 | CS1003 | tokens  | Reserved words in lowercase (not in asm, not `&Type`) | `Enabled`              |
 
@@ -116,7 +116,7 @@ The settings live in the node of the feature:
 ```xml
 <TCodeStyleFeature Enabled="True">
   <Rules>
-    <CS1001 Enabled="True" MaxLength="140"/>
+    <CS1001 Enabled="True" MaxLength="160"/>
     <CS1002 Enabled="True"/>
     <CS1003 Enabled="True"/>
   </Rules>
@@ -143,13 +143,18 @@ visibility sections...), blank lines per construct.
   Exactly N, At least N or At most N (for example 1 space before `:=` and none after it, or at
   least 1 blank line between routines).
 - Rules of one kind share their options through a template (`Rule: '@Spaces'` in the catalog):
-  `Spaces` (spaces before and after), `AlignedSpaces` (the same plus the alignment of consecutive
-  lines, for `:=`, the comparisons, `=` of declarations and the colons), `Brackets` (spaces before
-  and inside brackets), `Indent` (indent in block indents), `BlankLines` (blank lines before and
-  after) and `Naming` (case, required prefixes and suffixes, underscores, digits, length, a regular
-  expression, allowed and forbidden names). A rule may add own options after the template ones;
-  `CODE_STYLE_DEFAULTS` gives a template option another default value for one rule (no space
-  before a comma, the prefix I of interfaces).
+  `Spaces` (spaces before and after), `Brackets` (spaces before and inside brackets), `Indent`
+  (indent in block indents, counted from the column where the construct it is relative to
+  starts), `BlankLines` (blank lines before and after) and `Naming` (case, required prefixes and
+  suffixes, underscores, digits, length, a regular expression, allowed and forbidden names). A rule
+  may add own options after the template ones; `CODE_STYLE_DEFAULTS` gives a template option
+  another default value for one rule (no space before a comma, the prefix I of interfaces).
+- Alignment of code in columns with extra spaces (`:=` of consecutive assignments, types of
+  declarations, arguments of calls) is one general setting; the `Alignment` option of every spacing
+  rule follows it (`General`) or overrides it for that rule (`Allowed`, `Forbidden`).
+- Indents of lists and statements can be fixed or aligned (option `Mode`): declarations aligned
+  with the first one written on the line of `var`, elements with the first element, the lines of a
+  statement under a case label or `else` with that statement.
 - A rule offers only values that can occur in valid code: the word operators (`and`, `div`,
   `not`...) need at least one space next to a word, so their counts start at 1 and the space next
   to a bracket is a separate choice; empty brackets are only an option where Delphi allows them
@@ -167,7 +172,7 @@ visibility sections...), blank lines per construct.
   reserved words, an indent of 2, the prefixes T, I, E, P and F...) and are switched on as hints;
   opinionated rules (with, parameter prefixes, comment rules, metrics...) are switched off. The
   General category holds settings without a level: the profile name, the checked files,
-  suppression comments, the width of a tab character.
+  suppression comments, the width of a tab character, the alignment of code in columns.
 - The dialog shows the rules under bold category rows (not native list view groups: their headers
   ignore the dark IDE theme) with their level, a filter by text and by state (switched on,
   switched off, changed), the category, the description and the options of the selected rule. A
@@ -188,7 +193,7 @@ The settings, and a profile file with the root node `CodeStyleProfile Version="1
       ...
     </General>
     <Operators>
-      <SpacesAssignment Level="Hint" SpacesBefore="Exactly:1" SpacesAfter="Exactly:1" AllowAlignment="False"/>
+      <SpacesAssignment Level="Hint" SpacesBefore="Exactly:1" SpacesAfter="Exactly:1" Alignment="General"/>
       ...
     </Operators>
     ...

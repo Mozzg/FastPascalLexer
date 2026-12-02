@@ -60,150 +60,20 @@ Fresh clone setup:
 
 ## 1. Code style
 
-### Naming conventions
-
-- **Latin letters only.** All code must be written in Latin letters; other alphabets appear only in string constant values and in comments. Names are English and chosen so the name reveals the construct's purpose. Avoid names produced by transliterating Russian words. Choose frequently used names (types, classes, properties, methods, functions) with special care: prefer semantically fitting short, common English words and avoid abbreviations. Example: a method sorting cargo by vehicle → `SortByVehicle`; `SortByTransportFacility` is bad, `SortByTransFclt` very bad, `SrtvPoTS` inadmissible.
-- **Reserved words and directives in lowercase**: `type`, `class`, `protected`, `begin`, `inherited`, `stdcall`, etc.
-- **`end` of large blocks** may carry a comment naming what the block closed, e.g. `end; // SomeCondition`.
-- **UpperCamelCase** for every other construct: each word capitalized, never `_`-separated (`SetNumber`, `ConvertFile`). Exception: constants and names borrowed from external libraries/APIs keep their original style: `STATUS_INVALID_HANDLE = DWORD($C0000008);`.
-- **No identifiers matching reserved or IDE-highlighted keywords.**
-- **No digits in method names.** Write `PngToBmp`, not `PNG2BMP`; never `Calculate2` — pick a name that states the difference (`CalculateInKilometers` vs `CalculateInMiles`).
-- **Method names** should follow the template `<verb><adjective><noun>` but there can be exceptions; a grouping prefix is allowed: `UpdateReturnActsStatus`, `ClsFind`, `ClsListMaxNo`, `ClsPrepareFilter`.
-- **Types/classes prefixed `T`, pointers to them prefixed `P`**: `TObjectArray = array [0..$EFFFFFF] of TObject;` and `PObjectArray = ^TObjectArray;`.
-- **Enum elements** carry a prefix taken from the first letters of two or three words of the type name (four or more letters discouraged), lowercase, unique within the module: `TValueType = (vtVariant, vtAnsiString, vtUnicodeString, vtInteger, vtInt64);`.
-- **Fields** in `private`/`protected` sections are prefixed `F`; the property exposing the field drops it.
-- **Parameters** of constructors/methods/functions/procedures are prefixed `A` (`function MyFunction(var ASumDivider: Byte; ACrossSwitcher: Integer);`); conventional names also apply (`var Value: Byte; Position: Integer`).
-- **Loop counters and array indices** may be 1-2 letters with optional digits (`i`, `j`, `i2`); do not overuse — rename to a meaningful word for complex algorithms.
-- **Inheriting from `TObject`** must state the parent in parentheses: `class(TObject)`. Declaring a class without a parent is not allowed.
-- **`inherited`** calls always name the method and pass its parameters explicitly, even when they match the current header.
-- **Property accessors** use `Get`/`Set` prefixes: `GetText`, `SetNum`.
-- **Unit names**: form units `u` + form class minus `T` (class starts `Tfm`, e.g. `ufmSales`); frame units `u` + frame class minus `T` (class starts `Tfr`, e.g. `ufrSales`); data module units `u` + data module class minus `T` (class starts `Tdm`, e.g. `udmData`); all other project units are prefixed `u`.
-- **Standard unit names** must include the full name, including the unit scope.
-- **Hexadecimal constants** use uppercase letters.
-
-### Indentation and layout
-
-- One statement per line. `begin` and `end` never share a line with other commands. `else` always starts its own line, never at the end of the line above (see the `if` rules).
-- Assignment, comparison and arithmetic operators, and `=` in constant definitions, are surrounded by spaces: `DestText := UnicodeString(SourceText);`.
-- Extra spaces may align consecutive assignments/constants, but this is not recommended; keep `:=` flush against the variable so `ABC :=` stays greppable.
-- A space follows `,`, `;` and `:`; never one before them: `procedure ConvertFile(const ASourceFileName, ADestFileName: UnicodeString); register;`.
-- Blocks of different logical levels are indented 2 spaces:
-
-  ```
-  if FileExists(ADestFileName) then
-    lDestFile := TFileStream.Create(ADestFileName, fmOpenReadWrite)
-  else
-    lDestFile := TFileStream.Create(ADestFileName, fmCreate);
-  ```
-
-- Contents of `begin-end`, `asm-end`, `try-finally-end`, `try-except-end`, `repeat-until` and `while-do` blocks are indented 2 spaces.
-- The first logical block of a function/method is not shifted relative to the header (e.g. `asm` flush with `procedure`).
-- Layout reserved words — `program`, `unit`, `uses`, `implementation`, `initialization`, the final `end.` — are written at the left margin without indent.
-- Local `type`/`const`/`var` in a function: the keyword flush with the header, the declarations indented 2 spaces:
-
-  ```
-  procedure ConvertFile(const ASourceFileName, ADestFileName: UnicodeString);
-  const
-    CHUNK_SIZE = 2000;
-  var
-    Length: Integer;
-    SourceText: AnsiString;
-    DestText: UnicodeString;
-  begin
-    ...
-  end;
-  ```
-
-- Class `private`/`protected`/`public`/`published` keywords are flush with the class name.
-- Nested functions: the whole nested function is indented 2 spaces relative to the enclosing function, with one blank line before and after. `var`/`type`/`const` sections always precede nested functions.
-- Anonymous methods are indented 2 spaces; when assigned to a variable the header follows `:=` on the same line; as a parameter the body (including local declarations) starts on a new indented line and the caller's closing paren goes on a new line flush with the call.
-- Lines must not be much longer than the editor view (about 140 characters). Wrap what does not fit.
-- Continued lines are indented **4 spaces** to distinguish them from a 2-space block indent (see the `if` example).
-- When wrapping an `if` condition, put `then` on its own line so the end of the condition is visible.
-- On a wrapped expression, binary/arithmetic/logical operators begin the next line rather than ending the previous one; exception: `,` and `;` stay at the end of the previous line.
-- Avoid splitting method headers across lines: preferably restructure the header so it fits (e.g. fewer parameters, shorter names or directives). When restructuring is not reasonable, a header may be wrapped: break after the `;` between parameters or before the directives, with continuation lines indented 4 spaces.
-- Blank lines may separate logical blocks, but never two or more in a row.
-- Blocks that receive extra indent (`begin-end`, `asm`, `try-*`, `var`/class sections, etc.) — except nested functions — must not start or end with a blank line.
-- Occasional extra spaces for readability are allowed but must not be abused.
-
-### Source code order
-
-- The order of declarations in `interface` matches the order of their implementations in `implementation` — for all definitions, classes and class methods.
-- Implementation headers are identical to the declarations: no dropped parameters, no dropped default values.
-- Form units declare no classes besides the form class unless they are tightly coupled; other classes go into dedicated units.
-- Global variables are forbidden in any form (a `var` section under `interface`). Exceptions: auto-generated form objects and the main application object. Global-like state lives as fields of the main class.
-- The main application class is declared in its own unit; its object is created and freed in the `.dpr` inside a `try-finally`, and all global-like state is accessed through it.
-- No `var`/`type`/`const` declarations appear after or between function/method implementations in any section.
-- Local variables are declared at the start of a method, after local types and constants. Variables of one type may share a line (no line breaks); group by type and purpose.
-- Definitions follow "from smaller to larger": base logic, abstract classes, helper/secondary functionality first, the main functionality last. Minimize forward declarations and place them as high as possible.
-- Visibility sections are ordered `private`, `protected`, `public`, `published`. A class declares no members before the first visibility section (standard forms excepted). Records may skip sections, but if a record has any, every member lives inside one.
-- Functionally similar code is grouped (types, classes, variables, properties, methods).
-- No type/const declarations after or between implementations; they belong before any implementation or inside one.
-- Before each class or record implementation insert a `{ TCar }` comment (one space inside the braces), separated from the code by one blank line before and one after.
-- Standalone functions/procedures come first in `implementation`, preceded by a `{ }` comment separated by blank lines.
-- Constructors, then the destructor, come first in `public` and first in the implementation section.
-- `AfterConstruction`/`BeforeDestruction`, when defined, come right after the constructors/destructor in both sections.
-- Class methods appear in the implementation section in the same order as in the interface; group class methods together.
-- All text data is extracted into string constants: a local `const` for method-local text, the `interface` const section (or a dedicated unit) when shared, and a dedicated unit for exception text.
-- Avoid "magic numbers"; extract them to local or global constants.
-
-### Comments and other textual data
-
-- Comments are mandatory for complex algorithms and for functions/methods whose purpose cannot be inferred from the name. Domain-specific modules carry a module-level comment. Commenting is a necessary attribute of good code — there is no "self-documenting" application more complex than a calculator.
-- A usage comment for a function/method is written in `interface` one line above the declaration and is not duplicated in `implementation`.
-- A comment for a local variable, field or property is written one line above it, whenever its use is not obvious.
-- When a field backs a property, the comment is duplicated at the property declaration.
-- In-code comments start at the indent of the current logical block. Short comments use `//`; tiny comments may trail a statement or variable line, but never a function/method declaration.
-- A few words may start lowercase without a period; complete sentences start with a capital letter and end with a period.
-- Inside a class declaration, comments always start with a capital letter.
-- Texts are written without mistakes and with correct punctuation.
-- Error messages are written even more carefully — they reach users: capital letter, ending period, no profanity.
-- Temporary comments that must be revisited start with `// +++` so they are searchable.
-- Temporary code segments use `{$MESSAGE Warn '...'}` so the IDE surfaces a persistent reminder.
-
-### Language constructs
-
-- **Strings.** The string type is always explicit: `AnsiString` for ANSI strings; `WideString` for Unicode on Delphi up to 2007; `string` for Unicode from Delphi 2009. New code is Unicode-oriented; `AnsiString` is used only for specific tasks. A string parameter must have an explicit kind (`const`, `var`, `out`); unmodified strings are `const`.
-- **case.** Labels are indented 2 spaces relative to `case` and aligned; each arm's statements go on the next line with a further 2-space indent, and a `begin-end` wrap carries no extra indent. Single-instruction arms may sit on the label line (space after the colon), but if any arm has several statements, all arms move to the next line. `else` is flush with `case`, its body indented 2 spaces; `// of case` comments are allowed; an `else` body of more than 2 commands is wrapped in `begin-end`. Variant records follow the same rules, with parentheses instead of `begin-end`.
-- **if.** `else` is written on its own line at the indent of its `if`; `else if` stays on one line. A one-line `if Condition then Op1 else Op2` is allowed only without `begin`/`end` and at most 50 characters; a short condition with a short statement may share a line. Do not overuse either. When the `else` branch is short and the `if` branch is bulky, invert the condition and swap the branches. When one branch ends in `Exit`, `Break`, `Continue` or `raise`, invert the condition so the interrupting statement stands alone without `else`. Do not compare a `Boolean` with `True`/`False` — use the variable or `not`:
-
-  ```
-  if lServerAvailable and (not lConnectError) then
-  begin
-    <...Code...>
-  end;
-  ```
-
-- **with** is categorically forbidden.
-- **try-except / try-finally.** The `except` block must handle or re-raise the exception — never empty. Code that could deadlock or block the UI on exception, and all thread synchronization, goes into `try-finally`. Local objects: everything up to the release is inside `try-finally`, one block per object so a constructor exception cannot leak an earlier object (combining objects in one block is allowed only when an exception on any line is accounted for — see the `TestMemoryLeak`/`WrongTestMemoryLeak` pattern).
-- **Enumerated types.** Elements are written either on one line or one per line; if any element has an explicit value, every element goes on its own line, indented 2 spaces, closing paren at the enumeration name's indent. The one-line form must respect the 140-character rule.
-- **Constant arrays.** One element per line, indented 2 spaces relative to the array name; the closing paren goes on its own line at the array name's indent.
-- **Pointers.** Typed pointers are always dereferenced with `^`.
-- **uses.** List only units needed to compile the module; put all units in `interface` except circular-reference units (those go in `implementation`). Order: standard Delphi units (with unit scope), third-party libraries, company/common units, project units — each group starts on a new line. Qualify ambiguous identifiers explicitly (`uStrings.FormatDateTime`, `System.Delete`, `uDataRecords.TDataType`).
-- **goto / label** are forbidden, except for entering and leaving an assembler block — and should be avoided even there.
-- **External functions** from libraries not covered by the standard Delphi units are always linked dynamically, checking that the library and function exist and handling errors; static `external` linking is not allowed.
-
-### Exceptions and memory leaks
-
-- Use structural exception handling. All errors raise exceptions whose messages carry detailed cause information (error code, detailed text, object identifiers).
-- Do not use `Result` to signal an error — it conveys only that one happened, not why. It may signal success only when error types are strictly enumerated or map unambiguously to result values.
-- No object or memory leaks: every object, allocation and handle is released/finalized after use, including when any exception (up to `EOutOfMemory`) is raised along the way.
-
-### File conventions
-
-- Line endings: **CRLF** for all source files.
-- Units named after their content; one primary class per unit.
-- Prefix original comment blocks in the lexer/parser units document the class, author, license and version — preserve this header format for new units.
+The company-wide Delphi code style is not stored in this repository. It is
+the user rule `~/.claude/rules/delphi-code-style.md` on the developer's
+machine; Claude Code loads it when it reads or edits a `.pas`, `.dpr` or
+`.dpk` file. Section 2 adds project-specific details and exceptions; where
+they differ from the company code style, section 2 takes precedence.
 
 ---
 
 ## 2. Project-specific rules
 
-Section 1 is the company-wide coding standard and is kept verbatim. The rules
-below add project-specific details and exceptions; where they differ from
-section 1, they take precedence.
+The rules below add project-specific details and exceptions to the company
+code style (section 1); where they differ from it, they take precedence.
 
-### Exceptions to section 1
+### Exceptions to the company code style
 
 - **DUnit test names.** Test units are named `Test<UnitName>` (e.g.
   `TestuPasLexer`) and test classes `Test<ClassName>` (e.g. `TestTPasLexer`),
@@ -215,7 +85,7 @@ section 1, they take precedence.
   handlers, `Msg`/`Args` as in `Exception.CreateFmt`, `Value` in
   IDE-generated property setters.
 - **Comment language.** Comments may be written in English or Russian.
-  Identifiers stay English (section 1).
+  Identifiers stay English.
 
 ### Additional rules
 
@@ -226,7 +96,11 @@ section 1, they take precedence.
   A new unit goes to `Source/` and is referenced as `..\Source\<unit>.pas`
   (`..\Source\Forms\<unit>.pas` for a form) in the `.dpr` and the `.dproj`.
   Exceptions: `Source/ThirdParty/` and the test input in `UnitTests/TestData/`.
-- **Line length.** In new and modified code a line must not exceed 140
+- **Unit headers.** The prefix comment blocks of the lexer/parser units
+  document the class, author, license and version; preserve this header
+  format for new units.
+- **Line endings.** CRLF for all source files.
+- **Line length.** In new and modified code a line must not exceed 160
   characters (a hard limit). Do not rewrap existing long lines the task does
   not touch.
 - **No inline variables.** Inline `var` declarations inside a block and
@@ -237,50 +111,12 @@ section 1, they take precedence.
   `*Handler` methods): no anonymous methods there (they allocate and are
   called through an interface) and no generic collections — only the existing
   `TArray<>` fields of `TPasLexerState`.
-
-### Wrapping long lines
-
-Examples of the wrapping rules of section 1. Every continuation line is
-indented **4 spaces** relative to the first line of the statement (all
-continuation lines of one statement use the same indent, it does not grow);
-binary and logical operators start the continuation line, while `,` stays at
-the end of the wrapped line.
-
-Wrapped `if` condition — `then` on its own line, at the indent of `if`:
-
-```pascal
-  if (FLexerState.CurrentToken in CONDITIONAL_TOKENS)
-      and (Length(FLexerState.IfDirectiveStateArray) > 0)
-  then
-  begin
-    ...
-  end;
-```
-
-Wrapped parameter list — the line ends with `,`:
-
-```pascal
-      raise EBenchmarkError.Create(EXIT_CODE_LEXER_FAILURE,
-          Format(EMESSAGE_LEXER_EXCEPTION, [FLexer.LexerState.CurrentLine, E.ClassName, E.Message]));
-```
-
-Multi-line string constant — the value starts on the line of `=`, `+` starts
-each continuation line:
-
-```pascal
-  EMESSAGE_FILE_NOT_FOUND = 'Input file "%s" does not exist.'
-      + sLineBreak + 'Download VirtualTrees.pas into UnitTests\TestData,'
-      + sLineBreak + 'or pass another Pascal source with -file <path>.';
-```
-
-Wrong — a 2-space continuation looks like a nested block, and the operator
-hides at the end of the line:
-
-```pascal
-  EMESSAGE_FILE_NOT_FOUND =
-    'Input file "%s" does not exist.' + sLineBreak +
-    'or pass another Pascal source with -file <path>.';
-```
+- **No saved code style profiles exist yet.** No profile has been saved with an
+  earlier version of the catalog (`uCodeStyleProfileCatalog.pas`), neither in
+  the IDE settings nor as a file. Rules and options may be renamed, split,
+  merged or removed, and an option may change its kind, without migrating old
+  XML settings, without tests for old profiles, and without mentioning such
+  profiles as a limitation in reports.
 
 ### Files not to change
 
@@ -364,12 +200,23 @@ files, so it keeps the layout of the source:
   `ParsedStateItem` only the tokens of the parsed code: compiler directives
   are dropped, and of every conditional directive only the first branch is
   kept (no defines are evaluated). Both carry layout fields computed from the
-  text (`CurrentLine`, `Column`, `SpaceBefore`, `SpaceAfter`, `IsFirstOnLine`,
-  `IsLastOnLine`, `SourceTokenIndex`); `LineItem` describes the lines.
+  text (`CurrentLine`, `Column`, `VisualColumn` with tabs expanded to
+  `TabWidth`, `SpaceBefore`, `SpaceAfter`, `IsFirstOnLine`, `IsLastOnLine`,
+  `SourceTokenIndex`) and the conditional context (`IfDepth`, `DirectiveKind`,
+  `IsInParsedBranch`, `ParsedStateIndex`, -1 for a token not parsed);
+  `LineItem` describes the lines (`Indent`, `VisualIndent`, `FirstTokenIndex`
+  and `LastTokenIndex` in the source tokens). A line that holds only removed
+  tokens and comments is dropped from `ParsedStateItem`: its comments exist
+  only in `SourceTokenItem`.
 - **Node ranges.** A node covers the parsed states from its first to its last
   significant token. Tokens not covered by its children are its own tokens
-  (`GetOwnTokenIndexes`, `FindOwnToken`). Nodes recognized after their first
-  part (binary expressions, ranges) are created with `CreateWrapping`.
+  (`GetOwnTokenIndexes`, `FindOwnToken`; `TPasParser.TokenNode` maps every
+  parsed state to its node, built on the first call). Nodes recognized after
+  their first part (binary expressions, ranges) are created with
+  `CreateWrapping`.
+- **Comments of nodes.** `TPasParser.GetCommentsAbove`, `GetTrailingComment`
+  and `GetRoutineHeadingComments` return comments as source token indexes,
+  also from the lines dropped from the parsed states.
 - **Recursive descent.** All nodes of a tree share one `TLexemeCursor` over
   the significant tokens; a node parses itself in `InternalParseItself` and
   leaves the cursor at the first token after itself. The shared parsing
@@ -646,7 +493,7 @@ drop the condition when it saves the group; restore it then.
 ### After a build
 
 - Outputs in `Exe\` and `DCU\` are generated artifacts; do not commit them.
-- Keep line endings CRLF in any source file you touch (see section 1).
+- Keep line endings CRLF in any source file you touch.
 
 ---
 

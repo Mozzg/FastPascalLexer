@@ -134,6 +134,13 @@ const
   CHOICES_LINE_POSITION = 'LineStart=At the start of the next line|LineEnd=At the end of the line|Any=Any';
   CHOICES_CLOSING = 'AfterLast=After the last item|OwnLine=On its own line|Any=Any';
   CHOICES_COMMENT = 'DoubleSlash=// comment|Braces={ comment }|Parentheses=(* comment *)|Any=Any';
+  // Extra spaces that align code in columns: the general setting (rule Alignment) or an override of one rule
+  CHOICES_ALIGNMENT = 'General=As in General: Alignment of code in columns|Allowed=Allowed|Forbidden=Forbidden';
+  // Indent of the items of a list (declarations, units, elements) after the first one
+  CHOICES_INDENT_MODE_FIRST = 'Fixed=Indented by the indent|AlignedWithFirst=Aligned with the first item|Either=Either';
+  // Indent of a statement under a case label or an else: counted from the line or aligned with a statement on it
+  CHOICES_INDENT_MODE_STATEMENT = 'Fixed=Indented by the indent'
+      + '|AlignedWithStatement=Aligned with the statement on the line of the label or else|Either=Either';
 
   CODE_STYLE_CATEGORIES: array[0..18] of TCodeStyleCategoryInfo = (
     (Id: 'General'; Caption: 'General'),
@@ -141,7 +148,7 @@ const
     (Id: 'BlankLines'; Caption: 'Blank lines'),
     (Id: 'Indentation'; Caption: 'Indentation'),
     (Id: 'Operators'; Caption: 'Spaces around operators'),
-    (Id: 'Punctuation'; Caption: 'Spaces around punctuation and brackets'),
+    (Id: 'Punctuation'; Caption: 'Spaces around punctuation, brackets and keywords'),
     (Id: 'LineBreaks'; Caption: 'Line breaks'),
     (Id: 'Wrapping'; Caption: 'Wrapping of long lines'),
     (Id: 'Case'; Caption: 'Case of keywords and literals'),
@@ -157,7 +164,7 @@ const
     (Id: 'Metrics'; Caption: 'Metrics')
   );
 
-  CODE_STYLE_RULES: array[0..212] of TCodeStyleRuleInfo = (
+  CODE_STYLE_RULES: array[0..227] of TCodeStyleRuleInfo = (
     // General
     (Category: 'General'; Id: 'Profile'; Caption: 'Profile name'; WithoutLevel: True;
         Description: 'Name of the profile. Save the profile to a file to share the style with other developers.'),
@@ -168,6 +175,10 @@ const
         + ' formatted in a special way.'),
     (Category: 'General'; Id: 'Columns'; Caption: 'Tab width in spaces'; WithoutLevel: True;
         Description: 'How many spaces a tab character counts for in the rules that measure lines and indents.'),
+    (Category: 'General'; Id: 'Alignment'; Caption: 'Alignment of code in columns'; WithoutLevel: True;
+        Description: 'Whether extra spaces may align an element with the element in the same column on the line above or'
+        + ' below: the := of consecutive assignments, the colons and types of declarations, the arguments of calls. Every'
+        + ' spacing rule can override this setting with its own Alignment option.'),
     // Files and lines
     (Category: 'Lines'; Id: 'LineLength'; Caption: 'Line length'; Level: cslHint;
         Description: 'A line is longer than the limit.'),
@@ -199,9 +210,15 @@ const
         Template: 'BlankLines';
         Description: 'How many blank lines surround the type, const, var, resourcestring and threadvar sections of a unit.'),
     (Category: 'BlankLines'; Id: 'BlankLinesBetweenTypes'; Caption: 'Blank lines between type declarations';
-        Description: 'How many blank lines separate two declarations of classes, records or interfaces in a type section.'),
+        Description: 'How many blank lines separate two declarations of classes, records or interfaces in a type section.'
+        + ' When a separator comment stands between them, Blank lines around separator comments decides the gap instead.'),
     (Category: 'BlankLines'; Id: 'BlankLinesBetweenRoutines'; Caption: 'Blank lines between routine implementations';
-        Description: 'How many blank lines separate the implementations of two routines or methods.'),
+        Description: 'How many blank lines separate the implementations of two routines or methods. When a separator comment'
+        + ' stands between them, Blank lines around separator comments decides the gap instead.'),
+    (Category: 'BlankLines'; Id: 'BlankLinesSeparatorComments'; Caption: 'Blank lines around separator comments';
+        Template: 'BlankLines';
+        Description: 'How many blank lines surround a comment line that separates groups of declarations or routines, like'
+        + ' // ********.'),
     (Category: 'BlankLines'; Id: 'BlankLinesNestedRoutines'; Caption: 'Blank lines around nested routines'; Template: 'BlankLines';
         Description: 'How many blank lines surround a routine declared inside another routine.'),
     (Category: 'BlankLines'; Id: 'BlankLinesVisibilitySections'; Caption: 'Blank lines around visibility sections';
@@ -222,7 +239,8 @@ const
         Description: 'How far begin on its own line after if, else, for, while or with is indented, relative to the statement.'),
     (Category: 'Indentation'; Id: 'IndentSingleStatement'; Caption: 'Indent of a statement after then, else or do'; Level: cslHint;
         Template: 'Indent';
-        Description: 'How far a single statement on the line after then, else or do is indented, relative to the statement.'),
+        Description: 'How far a single statement on the line after then, else or do is indented, relative to the statement,'
+        + ' or whether it is aligned with the statement written after the else of the same if: else Exit;'),
     (Category: 'Indentation'; Id: 'IndentTryBlocks'; Caption: 'Indent of statements in try blocks'; Level: cslHint;
         Template: 'Indent';
         Description: 'How far the statements after try, finally and except are indented, relative to these words.'),
@@ -233,7 +251,8 @@ const
         Description: 'How far the labels of a case statement are indented, relative to case.'),
     (Category: 'Indentation'; Id: 'IndentCaseStatements'; Caption: 'Indent of statements under case labels'; Level: cslHint;
         Template: 'Indent';
-        Description: 'How far the statement of a label on the next line is indented, relative to the label.'),
+        Description: 'How far the statement of a label on the next line is indented, relative to the label, or whether the'
+        + ' lines of a statement that starts on the line of the label are aligned with that statement.'),
     (Category: 'Indentation'; Id: 'IndentCaseBegin'; Caption: 'Indent of begin under a case label'; Template: 'Indent';
         Description: 'How far begin on the line after a label is indented, relative to the label.'),
     (Category: 'Indentation'; Id: 'IndentCaseElse'; Caption: 'Indent of else of case'; Level: cslHint;
@@ -241,9 +260,15 @@ const
         Description: 'How far the else of a case statement is indented, relative to case.'),
     (Category: 'Indentation'; Id: 'IndentCaseElseStatements'; Caption: 'Indent of statements in the else of case'; Level: cslHint;
         Template: 'Indent';
-        Description: 'How far the statements after the else of a case statement are indented, relative to else.'),
+        Description: 'How far the statements after the else of a case statement are indented, relative to else, or whether'
+        + ' they are aligned with the statement written on the line of else.'),
     (Category: 'Indentation'; Id: 'IndentAsm'; Caption: 'Indent of assembler instructions'; Template: 'Indent';
         Description: 'How far the instructions between asm and end are indented, relative to asm.'),
+    (Category: 'Indentation'; Id: 'IndentConditionalBlocks'; Caption: 'Indent of code in conditional compilation blocks';
+        Level: cslHint; Template: 'Indent';
+        Description: 'How far the code between {$IF...}, {$ELSE} and {$ENDIF} is indented in addition to the indent that the'
+        + ' other indent rules give it; every nested block adds its indent again. 0: the directives do not change the indent.'
+        + ' Where the directives themselves start is decided by Indent of compiler directives.'),
     (Category: 'Indentation'; Id: 'IndentRoutineBody'; Caption: 'Indent of the body of a routine'; Level: cslHint; Template: 'Indent';
         Description: 'How far the begin or asm of a routine body is indented, relative to the routine header.'),
     (Category: 'Indentation'; Id: 'IndentLocalSections'; Caption: 'Indent of local declaration sections'; Level: cslHint;
@@ -251,11 +276,13 @@ const
         Description: 'How far the type, const, var and label of a routine are indented, relative to the routine header.'),
     (Category: 'Indentation'; Id: 'IndentDeclarations'; Caption: 'Indent of declarations in a section'; Level: cslHint;
         Template: 'Indent';
-        Description: 'How far the declarations are indented, relative to their type, const, var, label or resourcestring.'),
+        Description: 'How far the declarations are indented, relative to their type, const, var, label or resourcestring, or'
+        + ' whether they are aligned with the first declaration written on the line of that word.'),
     (Category: 'Indentation'; Id: 'IndentNestedRoutines'; Caption: 'Indent of nested routines'; Template: 'Indent';
         Description: 'How far a routine declared inside another routine is indented, relative to the header of that routine.'),
     (Category: 'Indentation'; Id: 'IndentUsesList'; Caption: 'Indent of units in a uses clause'; Template: 'Indent';
-        Description: 'How far the unit names on the lines after uses are indented, relative to uses.'),
+        Description: 'How far the unit names on the lines after uses are indented, relative to uses, or whether they are'
+        + ' aligned with the first unit written on the line of uses.'),
     (Category: 'Indentation'; Id: 'IndentVisibilitySections'; Caption: 'Indent of visibility sections'; Level: cslHint;
         Template: 'Indent';
         Description: 'How far private, protected, public and published are indented, relative to the name of the type.'),
@@ -267,9 +294,11 @@ const
         Template: 'Indent';
         Description: 'How far the end of a class, record or interface is indented, relative to the name of the type.'),
     (Category: 'Indentation'; Id: 'IndentEnumElements'; Caption: 'Indent of enumeration elements'; Template: 'Indent';
-        Description: 'How far the elements written on lines of their own are indented, relative to the name of the type.'),
+        Description: 'How far the elements written on lines of their own are indented, relative to the name of the type, or'
+        + ' whether they are aligned with the first element.'),
     (Category: 'Indentation'; Id: 'IndentArrayElements'; Caption: 'Indent of elements of constant arrays'; Template: 'Indent';
-        Description: 'How far the elements written on lines of their own are indented, relative to the name of the constant.'),
+        Description: 'How far the elements written on lines of their own are indented, relative to the name of the constant,'
+        + ' or whether they are aligned with the first element.'),
     (Category: 'Indentation'; Id: 'IndentAnonymousMethods'; Caption: 'Indent of anonymous methods'; Template: 'Indent';
         Description: 'How far the body of an anonymous method is indented, relative to the line where it starts.'),
     (Category: 'Indentation'; Id: 'IndentInitialization'; Caption: 'Indent of initialization and finalization'; Template: 'Indent';
@@ -284,19 +313,19 @@ const
     (Category: 'Indentation'; Id: 'IndentLabels'; Caption: 'Indent of goto labels';
         Description: 'Where the labels of goto statements start.'),
     // Spaces around operators
-    (Category: 'Operators'; Id: 'SpacesAssignment'; Caption: 'Spaces around the assignment :='; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesAssignment'; Caption: 'Spaces around the assignment :='; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround the assignment operator :=.'),
-    (Category: 'Operators'; Id: 'SpacesEqual'; Caption: 'Spaces around the comparison ='; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesEqual'; Caption: 'Spaces around the comparison ='; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround = in expressions.'),
-    (Category: 'Operators'; Id: 'SpacesNotEqual'; Caption: 'Spaces around the comparison <>'; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesNotEqual'; Caption: 'Spaces around the comparison <>'; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround <>.'),
-    (Category: 'Operators'; Id: 'SpacesLess'; Caption: 'Spaces around the comparison <'; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesLess'; Caption: 'Spaces around the comparison <'; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround < in expressions (not the brackets of generics).'),
-    (Category: 'Operators'; Id: 'SpacesGreater'; Caption: 'Spaces around the comparison >'; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesGreater'; Caption: 'Spaces around the comparison >'; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround > in expressions (not the brackets of generics).'),
-    (Category: 'Operators'; Id: 'SpacesLessEqual'; Caption: 'Spaces around the comparison <='; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesLessEqual'; Caption: 'Spaces around the comparison <='; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround <=.'),
-    (Category: 'Operators'; Id: 'SpacesGreaterEqual'; Caption: 'Spaces around the comparison >='; Level: cslHint; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesGreaterEqual'; Caption: 'Spaces around the comparison >='; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround >=.'),
     (Category: 'Operators'; Id: 'SpacesPlus'; Caption: 'Spaces around the addition +'; Level: cslHint; Template: 'Spaces';
         Description: 'How many spaces surround the binary + (addition, string concatenation, set union).'),
@@ -325,9 +354,9 @@ const
     (Category: 'Operators'; Id: 'SpacesDot'; Caption: 'Spaces around the member access point'; Template: 'Spaces';
         Description: 'How many spaces surround the point of qualified names: Form.Caption, System.SysUtils.'),
     (Category: 'Operators'; Id: 'SpacesDeclarationEqual'; Caption: 'Spaces around = in type and const declarations'; Level: cslHint;
-        Template: 'AlignedSpaces';
+        Template: 'Spaces';
         Description: 'How many spaces surround = in type and constant declarations: TName = class, MAX = 10.'),
-    (Category: 'Operators'; Id: 'SpacesDefaultValue'; Caption: 'Spaces around = of default parameter values'; Template: 'AlignedSpaces';
+    (Category: 'Operators'; Id: 'SpacesDefaultValue'; Caption: 'Spaces around = of default parameter values'; Template: 'Spaces';
         Description: 'How many spaces surround = of a default parameter value: ACount: Integer = 0.'),
     // Spaces around punctuation and brackets
     (Category: 'Punctuation'; Id: 'SpacesComma'; Caption: 'Spaces around commas'; Level: cslHint; Template: 'Spaces';
@@ -335,30 +364,58 @@ const
     (Category: 'Punctuation'; Id: 'SpacesSemicolon'; Caption: 'Spaces around semicolons inside a line'; Level: cslHint;
         Template: 'Spaces';
         Description: 'How many spaces surround a semicolon that is followed by more code on the line, like in parameter lists.'),
-    (Category: 'Punctuation'; Id: 'SpacesColonDeclaration'; Caption: 'Spaces around the colon of declarations'; Level: cslHint;
-        Template: 'AlignedSpaces';
-        Description: 'How many spaces surround the colon of variables, fields, parameters, function results and exception handlers:'
-        + ' Count: Integer.'),
+    (Category: 'Punctuation'; Id: 'SpacesColonVariables'; Caption: 'Spaces around the colon of variables and fields';
+        Level: cslHint; Template: 'Spaces';
+        Description: 'How many spaces surround the colon of variables, fields, properties and typed constants: Count: Integer.'),
+    (Category: 'Punctuation'; Id: 'SpacesColonParameters'; Caption: 'Spaces around the colon of parameters'; Level: cslHint;
+        Template: 'Spaces';
+        Description: 'How many spaces surround the colon of the parameters of routines, methods, procedural types and indexed'
+        + ' properties: (AIndex: Integer).'),
+    (Category: 'Punctuation'; Id: 'SpacesColonResult'; Caption: 'Spaces around the colon of function results'; Level: cslHint;
+        Template: 'Spaces';
+        Description: 'How many spaces surround the colon of the result type of a function: function Count: Integer.'),
+    (Category: 'Punctuation'; Id: 'SpacesColonExceptionHandler'; Caption: 'Spaces around the colon of exception handlers';
+        Level: cslHint; Template: 'Spaces';
+        Description: 'How many spaces surround the colon of the variable of an exception handler: on E: Exception do.'),
     (Category: 'Punctuation'; Id: 'SpacesColonCaseLabel'; Caption: 'Spaces around the colon of case labels'; Level: cslHint;
-        Template: 'AlignedSpaces';
+        Template: 'Spaces';
         Description: 'How many spaces surround the colon after a case label.'),
     (Category: 'Punctuation'; Id: 'SpacesColonRecordConstant'; Caption: 'Spaces around the colon of record constants';
-        Template: 'AlignedSpaces';
+        Template: 'Spaces';
         Description: 'How many spaces surround the colon of a field in a record constant: (Name: ''A''; Size: 1).'),
     (Category: 'Punctuation'; Id: 'SpacesColonFormat'; Caption: 'Spaces around the colons of output formats'; Template: 'Spaces';
         Description: 'How many spaces surround the colons of the width and the precision: Str(Value:8:2, Text).'),
+    (Category: 'Punctuation'; Id: 'SpacesAfterKeywords'; Caption: 'Spaces after keywords';
+        Description: 'How many spaces separate a keyword from the next element on the line: function Name, else Exit, then'
+        + ' Result. Next to a word at least one space is required by the syntax.'),
     (Category: 'Punctuation'; Id: 'SpacesParentheses'; Caption: 'Spaces at parentheses of expressions'; Level: cslHint;
         Template: 'Brackets';
         Description: 'How many spaces are before and inside the parentheses that group an expression.'),
     (Category: 'Punctuation'; Id: 'SpacesCallParentheses'; Caption: 'Spaces at parentheses of calls'; Level: cslHint;
         Template: 'Brackets';
         Description: 'How many spaces are before and inside the parentheses of the arguments of a call.'),
-    (Category: 'Punctuation'; Id: 'SpacesDeclarationParentheses'; Caption: 'Spaces at parentheses of parameter lists';
+    (Category: 'Punctuation'; Id: 'SpacesDeclarationParentheses'; Caption: 'Spaces at parentheses of parameter lists of declarations';
         Level: cslHint; Template: 'Brackets';
-        Description: 'How many spaces are before and inside the parentheses of the parameters of a routine declaration.'),
+        Description: 'How many spaces are before and inside the parentheses of the parameters of a routine declared in the'
+        + ' interface section, in a class, record or interface type, with forward or external, and of a procedural type.'),
+    (Category: 'Punctuation'; Id: 'SpacesImplementationParentheses';
+        Caption: 'Spaces at parentheses of parameter lists of implementations'; Level: cslHint; Template: 'Brackets';
+        Description: 'How many spaces are before and inside the parentheses of the parameters in the header of a routine or'
+        + ' method implementation and of an anonymous method.'),
+    (Category: 'Punctuation'; Id: 'SpacesHeritageParentheses'; Caption: 'Spaces at parentheses of parent types';
+        Template: 'Brackets';
+        Description: 'How many spaces are before and inside the parentheses of the parent class and the interfaces of a class'
+        + ' or interface type: class(TObject, IInterface).'),
     (Category: 'Punctuation'; Id: 'SpacesIndexBrackets'; Caption: 'Spaces at brackets of indexes'; Level: cslHint;
         Template: 'Brackets';
         Description: 'How many spaces are before and inside the brackets of array indexes and indexed properties: Items[i].'),
+    (Category: 'Punctuation'; Id: 'SpacesArrayTypeBrackets'; Caption: 'Spaces at brackets of array types'; Template: 'Brackets';
+        Description: 'How many spaces are before and inside the brackets of the bounds of a static array type: array[0..9] of'
+        + ' Byte.'),
+    (Category: 'Punctuation'; Id: 'SpacesPropertyBrackets'; Caption: 'Spaces at brackets of indexed property declarations';
+        Template: 'Brackets';
+        Description: 'How many spaces are before and inside the brackets of the parameters of an indexed property declaration:'
+        + ' property Items[AIndex: Integer].'),
     (Category: 'Punctuation'; Id: 'SpacesSetBrackets'; Caption: 'Spaces at brackets of sets and array constants';
         Template: 'Brackets';
         Description: 'How many spaces are before and inside the brackets of sets and dynamic array constants: [fsBold, fsItalic].'),
@@ -375,16 +432,24 @@ const
         Description: 'Where else is written after the then branch, and where if is written after else.'),
     (Category: 'LineBreaks'; Id: 'ConditionKeywords'; Caption: 'Placement of then and do after a wrapped condition';
         Description: 'Where then and do are written when the condition of if, while, for or with is wrapped.'),
-    (Category: 'LineBreaks'; Id: 'SameLineStatements'; Caption: 'Statement on the line of then, else, do or a label';
-        Description: 'Where a single statement after then, else, do or a case label is written: on the same line or on a new'
-        + ' line. Not for begin: Placement of begin decides about it.'),
+    (Category: 'LineBreaks'; Id: 'SameLineStatements'; Caption: 'Statement on the line of then, else, do, a label or finally';
+        Description: 'Where a single statement after then, else, do, a case label, the else of case, finally or except is'
+        + ' written: on the same line or on a new line. Not for begin: Placement of begin decides about it.'),
+    (Category: 'LineBreaks'; Id: 'SectionFirstDeclaration'; Caption: 'First declaration of a section';
+        Description: 'Where the first declaration of a section is written: on the line after uses, type, const, var,'
+        + ' threadvar, label or resourcestring, or on the line of the word: var Index: Integer;'),
     (Category: 'LineBreaks'; Id: 'UsesLayout'; Caption: 'Layout of uses clauses';
-        Description: 'How many unit names of a uses clause are written on one line, and where the first one is written.'),
+        Description: 'How many unit names of a uses clause are written on one line.'),
+    (Category: 'LineBreaks'; Id: 'RecordLayout'; Caption: 'Layout of records';
+        Description: 'Whether a record type is written on one line: TPoint = record X, Y: Integer; end;'),
+    (Category: 'LineBreaks'; Id: 'InterfaceGuidPlacement'; Caption: 'Placement of interface GUIDs';
+        Description: 'Where the GUID of an interface type is written: on the line of the interface header or on a new line.'),
     (Category: 'LineBreaks'; Id: 'EnumLayout'; Caption: 'Layout of enumerations';
-        Description: 'How the elements of an enumeration type are placed on the lines.'),
+        Description: 'How the elements of an enumeration type are placed on the lines, and where the first element and the'
+        + ' closing parenthesis are written.'),
     (Category: 'LineBreaks'; Id: 'ArrayConstantLayout'; Caption: 'Layout of constant arrays';
-        Description: 'How many elements of a constant array are written on one line, and where the closing parenthesis is'
-        + ' written.'),
+        Description: 'How many elements of a constant array are written on one line, and where the first element and the'
+        + ' closing parenthesis are written.'),
     (Category: 'LineBreaks'; Id: 'AnonymousMethodLayout'; Caption: 'Layout of anonymous methods';
         Description: 'How an anonymous method is placed on the lines.'),
     // Wrapping of long lines
@@ -406,6 +471,9 @@ const
         Description: 'How directives are written: virtual, override, stdcall, published...'),
     (Category: 'Case'; Id: 'StandardIdentifierCase'; Caption: 'Case of standard types, constants and routines';
         Description: 'How the identifiers of the System unit are written: Integer, Boolean, True, Exit, Length...'),
+    (Category: 'Case'; Id: 'IdentifierSpellings'; Caption: 'Required spellings of identifiers';
+        Description: 'An identifier of the list is written in another case than in the list: integer, sizeOf, Length. The'
+        + ' list wins over Case of standard types and Case of identifiers as declared.'),
     (Category: 'Case'; Id: 'DeclaredCase'; Caption: 'Case of identifiers as declared';
         Description: 'An identifier is written in another case than in its declaration.'),
     (Category: 'Case'; Id: 'HexDigitsCase'; Caption: 'Case of hexadecimal digits';
@@ -614,7 +682,7 @@ const
     (Category: 'Comments'; Id: 'ForbiddenWords'; Caption: 'Forbidden words in comments and strings';
         Description: 'A forbidden word appears in a comment or a string literal.'),
     (Category: 'Comments'; Id: 'UnitHeaderComment'; Caption: 'Comment at the start of a unit';
-        Description: 'A unit does not start with a comment, like a description or a license.'),
+        Description: 'A unit has no header comment, like a description or a license, before or after the line of unit.'),
     (Category: 'Comments'; Id: 'CommentedOutCode'; Caption: 'Commented-out code';
         Description: 'A comment contains code.'),
     // Language features
@@ -647,19 +715,14 @@ const
         Description: 'How many members a class declares.')
   );
 
-  CODE_STYLE_OPTIONS: array[0..246] of TCodeStyleOptionInfo = (
+  CODE_STYLE_OPTIONS: array[0..276] of TCodeStyleOptionInfo = (
     // Template: spaces around an operator or a punctuation mark
     (Rule: '@Spaces'; Name: 'SpacesBefore'; Caption: 'Spaces before'; Kind: cokQuantity; DefaultValue: 'Exactly:1';
         MinValue: 0; MaxValue: 10; Hint: 'Not checked at the start of a line'),
     (Rule: '@Spaces'; Name: 'SpacesAfter'; Caption: 'Spaces after'; Kind: cokQuantity; DefaultValue: 'Exactly:1';
         MinValue: 0; MaxValue: 10; Hint: 'Not checked at the end of a line'),
-    // Template: spaces around an operator or a punctuation mark that may be aligned in columns
-    (Rule: '@AlignedSpaces'; Name: 'SpacesBefore'; Caption: 'Spaces before'; Kind: cokQuantity; DefaultValue: 'Exactly:1';
-        MinValue: 0; MaxValue: 10; Hint: 'Not checked at the start of a line'),
-    (Rule: '@AlignedSpaces'; Name: 'SpacesAfter'; Caption: 'Spaces after'; Kind: cokQuantity; DefaultValue: 'Exactly:1';
-        MinValue: 0; MaxValue: 10; Hint: 'Not checked at the end of a line'),
-    (Rule: '@AlignedSpaces'; Name: 'AllowAlignment'; Caption: 'Allow more spaces before it to align consecutive lines';
-        DefaultValue: CODE_STYLE_FALSE),
+    (Rule: '@Spaces'; Name: 'Alignment'; Caption: 'More spaces that align it or its neighbors with the line above or below';
+        Kind: cokChoice; DefaultValue: 'General'; Choices: CHOICES_ALIGNMENT),
     // Template: spaces at brackets
     (Rule: '@Brackets'; Name: 'SpacesBeforeOpening'; Caption: 'Spaces before the opening bracket'; Kind: cokQuantity;
         DefaultValue: 'Any'; MinValue: 0; MaxValue: 10; Hint: 'Not checked at the start of a line'),
@@ -667,9 +730,14 @@ const
         DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10; Hint: 'Not checked at the end of a line'),
     (Rule: '@Brackets'; Name: 'SpacesBeforeClosing'; Caption: 'Spaces before the closing bracket'; Kind: cokQuantity;
         DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10; Hint: 'Not checked at the start of a line'),
+    (Rule: '@Brackets'; Name: 'Alignment'; Caption: 'More spaces that align the brackets with the line above or below';
+        Kind: cokChoice; DefaultValue: 'General'; Choices: CHOICES_ALIGNMENT;
+        Hint: 'Also the spaces inside the brackets that align their contents'),
     // Template: indent of a construct
     (Rule: '@Indent'; Name: 'Indent'; Caption: 'Indent, in block indents'; Kind: cokInteger; DefaultValue: '1';
-        MinValue: 0; MaxValue: 4; Hint: '0: flush with the line it is relative to; the size is set by Block indent'),
+        MinValue: 0; MaxValue: 4;
+        Hint: 'Counted from the column where the construct it is relative to starts: the indent of its line, or the column'
+        + ' of a statement written after a case label or else; 0: flush with it; the size is set by Block indent'),
     // Template: blank lines around a construct
     (Rule: '@BlankLines'; Name: 'LinesBefore'; Caption: 'Blank lines before'; Kind: cokQuantity;
         DefaultValue: 'AtLeast:1'; MinValue: 0; MaxValue: 10),
@@ -686,6 +754,8 @@ const
         DefaultValue: CODE_STYLE_TRUE),
     (Rule: '@Naming'; Name: 'AllowUnderscores'; Caption: 'Allow "_" in PascalCase and camelCase names';
         DefaultValue: CODE_STYLE_FALSE; Hint: 'UPPER_CASE and snake_case names always separate their words with _'),
+    (Rule: '@Naming'; Name: 'AllowTrailingUnderscore'; Caption: 'Allow "_" at the end of the name: type_, file_';
+        DefaultValue: CODE_STYLE_FALSE; Hint: 'Like &Type, it lets a keyword be a name; the name is checked without the "_"'),
     (Rule: '@Naming'; Name: 'AllowDigits'; Caption: 'Allow digits in the name'; DefaultValue: CODE_STYLE_TRUE;
         Hint: 'The words of the rule Words with digits are always allowed'),
     (Rule: '@Naming'; Name: 'MinLength'; Caption: 'Minimum length'; Kind: cokInteger; DefaultValue: '1';
@@ -714,6 +784,8 @@ const
         DefaultValue: 'CodeStyle: on'),
     (Rule: 'Columns'; Name: 'TabWidth'; Caption: 'Width of a tab character, spaces'; Kind: cokInteger;
         DefaultValue: '8'; MinValue: 1; MaxValue: 16),
+    (Rule: 'Alignment'; Name: 'AllowAlignment'; Caption: 'Allow extra spaces that align code with the line above or below';
+        DefaultValue: CODE_STYLE_FALSE; Hint: 'The Alignment option of a spacing rule can allow or forbid it for that rule'),
     // Files and lines
     (Rule: 'LineLength'; Name: 'MaxLength'; Caption: 'Maximum line length'; Kind: cokInteger; DefaultValue: '160';
         MinValue: 20; MaxValue: 1000),
@@ -755,11 +827,28 @@ const
         DefaultValue: 'Exactly:1'; MinValue: 0; MaxValue: 10),
     (Rule: 'BlankLinesBetweenRoutines'; Name: 'LinesBetween'; Caption: 'Blank lines between'; Kind: cokQuantity;
         DefaultValue: 'Exactly:1'; MinValue: 0; MaxValue: 10),
+    (Rule: 'BlankLinesSeparatorComments'; Name: 'Pattern'; Caption: 'Regular expression of a separator comment line';
+        Kind: cokText; DefaultValue: '^//\s*([-*=~])\1{9,}\s*$';
+        Hint: 'Matched against the whole line without its indent; empty: no line is a separator'),
     // Indentation
     (Rule: 'BlockIndent'; Name: 'IndentWith'; Caption: 'Characters used for indents'; Kind: cokChoice;
         DefaultValue: 'Spaces'; Choices: 'Spaces=Spaces|Tabs=Tab characters'),
     (Rule: 'BlockIndent'; Name: 'Size'; Caption: 'Number of indent characters in one indent'; Kind: cokInteger;
         DefaultValue: '2'; MinValue: 1; MaxValue: 16),
+    (Rule: 'IndentSingleStatement'; Name: 'Mode'; Caption: 'The statement is'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_STATEMENT),
+    (Rule: 'IndentCaseStatements'; Name: 'Mode'; Caption: 'The statements are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_STATEMENT),
+    (Rule: 'IndentCaseElseStatements'; Name: 'Mode'; Caption: 'The statements are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_STATEMENT),
+    (Rule: 'IndentDeclarations'; Name: 'Mode'; Caption: 'The declarations are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_FIRST; Hint: 'Aligned: the first declaration is on the line of var, const, type...'),
+    (Rule: 'IndentUsesList'; Name: 'Mode'; Caption: 'The units are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_FIRST; Hint: 'Aligned: the first unit is on the line of uses'),
+    (Rule: 'IndentEnumElements'; Name: 'Mode'; Caption: 'The elements are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_FIRST; Hint: 'Aligned: the first element is on the line of the opening parenthesis'),
+    (Rule: 'IndentArrayElements'; Name: 'Mode'; Caption: 'The elements are'; Kind: cokChoice; DefaultValue: 'Fixed';
+        Choices: CHOICES_INDENT_MODE_FIRST; Hint: 'Aligned: the first element is on the line of the opening parenthesis'),
     (Rule: 'LayoutWords'; Name: 'Words'; Caption: 'Layout words'; Kind: cokTextList;
         DefaultValue: 'program;library;package;unit;interface;implementation;uses;contains;requires;exports;'
         + 'initialization;finalization;end.'),
@@ -775,22 +864,31 @@ const
         Choices: 'FirstColumn=At the start of the line|Code=At the indent of the code|Outdented=One level left of the code'
         + '|Any=Any'),
     // Spaces around operators
-    (Rule: 'SpacesColonDeclaration'; Name: 'SpacesColonAfter'; Caption: 'Allow more spaces after it to align consecutive lines';
-        DefaultValue: CODE_STYLE_FALSE),
     (Rule: 'SpacesWordOperators'; Name: 'SpacesBefore'; Caption: 'Spaces before, next to a word'; Kind: cokQuantity;
         DefaultValue: 'Exactly:1'; MinValue: 1; MaxValue: 10; Hint: 'Not checked at the start of a line'),
     (Rule: 'SpacesWordOperators'; Name: 'SpacesAfter'; Caption: 'Spaces after, next to a word'; Kind: cokQuantity;
         DefaultValue: 'Exactly:1'; MinValue: 1; MaxValue: 10; Hint: 'Not checked at the end of a line'),
     (Rule: 'SpacesWordOperators'; Name: 'SpaceAtBracket'; Caption: 'Space next to a bracket: (A) and (B) or (A)and(B)';
         Kind: cokChoice; DefaultValue: 'Any'; Choices: CHOICES_REQUIRED),
+    (Rule: 'SpacesWordOperators'; Name: 'Alignment'; Caption: 'More spaces that align it with the line above or below';
+        Kind: cokChoice; DefaultValue: 'General'; Choices: CHOICES_ALIGNMENT),
     (Rule: 'SpacesNot'; Name: 'SpacesAfter'; Caption: 'Spaces after, next to a word'; Kind: cokQuantity;
         DefaultValue: 'Exactly:1'; MinValue: 1; MaxValue: 10; Hint: 'Not checked at the end of a line'),
     (Rule: 'SpacesNot'; Name: 'SpaceBeforeBracket'; Caption: 'Space before an opening bracket: not (A) or not(A)';
         Kind: cokChoice; DefaultValue: 'Any'; Choices: CHOICES_REQUIRED),
     // Spaces around punctuation and brackets
+    (Rule: 'SpacesAfterKeywords'; Name: 'Keywords'; Caption: 'Keywords'; Kind: cokTextList;
+        DefaultValue: 'function;procedure;constructor;destructor;operator;property;then;else;do;of';
+        Hint: 'One keyword per line; the space before a keyword is decided by the element before it'),
+    (Rule: 'SpacesAfterKeywords'; Name: 'SpacesAfter'; Caption: 'Spaces after, next to a word'; Kind: cokQuantity;
+        DefaultValue: 'Exactly:1'; MinValue: 1; MaxValue: 20; Hint: 'Not checked at the end of a line'),
+    (Rule: 'SpacesAfterKeywords'; Name: 'Alignment'; Caption: 'More spaces that align the next element with the line above';
+        Kind: cokChoice; DefaultValue: 'General'; Choices: CHOICES_ALIGNMENT; Hint: 'Or with the line below'),
     (Rule: 'SpacesCallParentheses'; Name: 'SpacesInsideEmpty'; Caption: 'Spaces inside empty parentheses: Foo()';
         Kind: cokQuantity; DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10),
     (Rule: 'SpacesDeclarationParentheses'; Name: 'SpacesInsideEmpty'; Caption: 'Spaces inside empty parentheses: X()';
+        Kind: cokQuantity; DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10),
+    (Rule: 'SpacesImplementationParentheses'; Name: 'SpacesInsideEmpty'; Caption: 'Spaces inside empty parentheses: X()';
         Kind: cokQuantity; DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10),
     (Rule: 'SpacesSetBrackets'; Name: 'SpacesInsideEmpty'; Caption: 'Spaces inside empty brackets: []'; Kind: cokQuantity;
         DefaultValue: 'Exactly:0'; MinValue: 0; MaxValue: 10),
@@ -805,8 +903,9 @@ const
         DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
     (Rule: 'BeginPlacement'; Name: 'RoutineBody'; Caption: 'begin of a routine body'; Kind: cokChoice;
         DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
-    (Rule: 'EndPlacement'; Name: 'OwnLine'; Caption: 'end is the only statement of its line';
-        DefaultValue: CODE_STYLE_TRUE),
+    (Rule: 'EndPlacement'; Name: 'OwnLine'; Caption: 'end is on a line of its own'; Kind: cokChoice; DefaultValue: 'Always';
+        Choices: 'Always=Always|ExceptOneLineBlocks=Except a block of one statement written on one line: finally Free end'
+        + '|Any=Any'),
     (Rule: 'EndPlacement'; Name: 'AllowComment'; Caption: 'Allow a comment after end'; DefaultValue: CODE_STYLE_TRUE),
     (Rule: 'ElsePlacement'; Name: 'AfterEnd'; Caption: 'else after end'; Kind: cokChoice; DefaultValue: 'NewLine';
         Choices: CHOICES_LINE),
@@ -828,20 +927,46 @@ const
         DefaultValue: 'Any';
         Choices: 'NewLine=On a new line|SameLine=On the same line|Consistent=Either, but the same in a case'
         + '|Any=Any'),
+    (Rule: 'SameLineStatements'; Name: 'AfterCaseElse'; Caption: 'Statement after the else of case'; Kind: cokChoice;
+        DefaultValue: 'Any'; Choices: CHOICES_LINE),
+    (Rule: 'SameLineStatements'; Name: 'AfterFinally'; Caption: 'Statement after finally'; Kind: cokChoice;
+        DefaultValue: 'Any'; Choices: CHOICES_LINE),
+    (Rule: 'SameLineStatements'; Name: 'AfterExcept'; Caption: 'Statement after except'; Kind: cokChoice;
+        DefaultValue: 'Any'; Choices: CHOICES_LINE),
     (Rule: 'SameLineStatements'; Name: 'MaxLineLength'; Caption: 'Maximum length of such a line'; Kind: cokInteger;
         DefaultValue: '0'; MinValue: 0; MaxValue: 1000; Hint: '0: only the line length limit'),
-    (Rule: 'UsesLayout'; Name: 'FirstOnNewLine'; Caption: 'The first unit is on the line after uses';
-        DefaultValue: CODE_STYLE_TRUE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'Uses'; Caption: 'First unit of uses'; Kind: cokChoice; DefaultValue: 'NewLine';
+        Choices: CHOICES_LINE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'Type'; Caption: 'First declaration of type'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'Const'; Caption: 'First declaration of const'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'Var'; Caption: 'First declaration of var and threadvar'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'Label'; Caption: 'First declaration of label'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
+    (Rule: 'SectionFirstDeclaration'; Name: 'ResourceString'; Caption: 'First declaration of resourcestring'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: CHOICES_LINE),
     (Rule: 'UsesLayout'; Name: 'MaxUnitsPerLine'; Caption: 'Units per line, at most'; Kind: cokInteger;
         DefaultValue: '0'; MinValue: 0; MaxValue: 50; Hint: '0: no limit, 1: one unit per line'),
+    (Rule: 'RecordLayout'; Name: 'AllowOneLine'; Caption: 'Allow a record of fields only on one line';
+        DefaultValue: CODE_STYLE_FALSE),
+    (Rule: 'RecordLayout'; Name: 'MaxOneLineFields'; Caption: 'Field declarations of a record on one line, at most';
+        Kind: cokInteger; DefaultValue: '0'; MinValue: 0; MaxValue: 50; Hint: '0: no limit; X, Y: Integer is one declaration'),
+    (Rule: 'InterfaceGuidPlacement'; Name: 'Placement'; Caption: 'The GUID is written'; Kind: cokChoice;
+        DefaultValue: 'NewLine'; Choices: 'NewLine=On the line after the header|SameLine=On the line of the header|Any=Any'),
     (Rule: 'EnumLayout'; Name: 'Layout'; Caption: 'Elements'; Kind: cokChoice; DefaultValue: 'Any';
         Choices: 'OneLine=The whole enumeration on one line|Any=Any'),
+    (Rule: 'EnumLayout'; Name: 'FirstElement'; Caption: 'First element of a wrapped enumeration'; Kind: cokChoice;
+        DefaultValue: 'Any'; Choices: 'SameLine=On the line of the opening parenthesis|NewLine=On a new line|Any=Any'),
     (Rule: 'EnumLayout'; Name: 'OnePerLineWithValues'; Caption: 'One element per line when an element has a value';
         DefaultValue: CODE_STYLE_FALSE),
     (Rule: 'EnumLayout'; Name: 'MaxOneLineElements'; Caption: 'Elements allowed on one line'; Kind: cokInteger;
         DefaultValue: '0'; MinValue: 0; MaxValue: 100; Hint: '0: no limit, 1: one element per line'),
     (Rule: 'EnumLayout'; Name: 'ClosingParenthesis'; Caption: 'Closing parenthesis'; Kind: cokChoice;
         DefaultValue: 'Any'; Choices: CHOICES_CLOSING),
+    (Rule: 'ArrayConstantLayout'; Name: 'FirstElement'; Caption: 'First element of a wrapped array'; Kind: cokChoice;
+        DefaultValue: 'Any'; Choices: 'SameLine=On the line of the opening parenthesis|NewLine=On a new line|Any=Any'),
     (Rule: 'ArrayConstantLayout'; Name: 'MaxOneLineElements'; Caption: 'Elements allowed on one line';
         Kind: cokInteger; DefaultValue: '0'; MinValue: 0; MaxValue: 100; Hint: '0: no limit, 1: one element per line'),
     (Rule: 'ArrayConstantLayout'; Name: 'ClosingParenthesis'; Caption: 'Closing parenthesis'; Kind: cokChoice;
@@ -858,7 +983,9 @@ const
     (Rule: 'ContinuationIndent'; Name: 'Mode'; Caption: 'Continuation lines are'; Kind: cokChoice;
         DefaultValue: 'Either';
         Choices: 'Fixed=Indented by the continuation indent|Aligned=Aligned with the opening bracket'
-        + '|Either=Either|Any=Any'),
+        + '|AlignedWithExpression=Aligned with the start of the expression after if, while, := or an opening bracket'
+        + '|Either=Indented or aligned with the opening bracket|Any=Any';
+        Hint: 'With nested brackets any of their columns may be used'),
     (Rule: 'ContinuationIndent'; Name: 'SameForAllLines'; Caption: 'All continuation lines of a statement have one indent';
         DefaultValue: CODE_STYLE_TRUE),
     (Rule: 'OperatorAtLineBreak'; Name: 'BinaryOperators'; Caption: 'Arithmetic and comparison operators';
@@ -890,9 +1017,15 @@ const
     (Rule: 'DirectiveCase'; Name: 'Case'; Caption: 'Directives are written'; Kind: cokChoice; DefaultValue: 'Lower';
         Choices: CHOICES_WORD_CASE),
     (Rule: 'StandardIdentifierCase'; Name: 'Case'; Caption: 'Standard identifiers are written'; Kind: cokChoice;
-        DefaultValue: 'Declared'; Choices: 'Declared=As declared: Integer, True|Lower=lowercase: integer, true|Any=Any'),
+        DefaultValue: 'Declared';
+        Choices: 'Declared=As declared: Integer, SizeOf|Lower=lowercase: integer, sizeof|Camel=camelCase: integer, sizeOf'
+        + '|Any=Any'),
+    (Rule: 'IdentifierSpellings'; Name: 'Spellings'; Caption: 'Identifiers as they must be written'; Kind: cokTextList;
+        DefaultValue: '';
+        Hint: 'One identifier per line, matched without regard to case; names are not resolved, so a Length declared in the'
+        + ' project is also matched'),
     (Rule: 'HexDigitsCase'; Name: 'Case'; Caption: 'Letters are written'; Kind: cokChoice; DefaultValue: 'Upper';
-        Choices: 'Upper=Uppercase: $FF|Lower=Lowercase: $ff'),
+        Choices: 'Upper=Uppercase: $FF|Lower=Lowercase: $ff|Consistent=Either, but the same in a file|Any=Any'),
     (Rule: 'NumberLiterals'; Name: 'DigitSeparators'; Caption: 'Digit separators _'; Kind: cokChoice;
         DefaultValue: 'Any'; Choices: 'Forbidden=Forbidden|Required=Required in long numbers|Any=Any'),
     (Rule: 'NumberLiterals'; Name: 'MinDigitsForSeparators'; Caption: 'Digits of a long number, at least';
@@ -983,6 +1116,8 @@ const
         DefaultValue: 'Any'; Choices: CHOICES_REQUIRED),
     (Rule: 'SemicolonBeforeEnd'; Name: 'Semicolon'; Caption: 'Semicolon before end'; Kind: cokChoice;
         DefaultValue: 'Required'; Choices: CHOICES_REQUIRED),
+    (Rule: 'SemicolonBeforeEnd'; Name: 'OptionalOnSameLine'; Caption: 'Not required when end is on the same line';
+        DefaultValue: CODE_STYLE_FALSE; Hint: 'For Required: finally Lock.Leave end; may omit the semicolon'),
     (Rule: 'EmptyParenthesesCalls'; Name: 'Parentheses'; Caption: 'Empty parentheses: Run()'; Kind: cokChoice;
         DefaultValue: 'Forbidden'; Choices: CHOICES_REQUIRED),
     (Rule: 'InvertIf'; Name: 'MinThenLines'; Caption: 'then branch of at least, lines'; Kind: cokInteger;
@@ -1032,9 +1167,9 @@ const
     (Rule: 'StandaloneRoutines'; Name: 'Comment'; Caption: 'Comment before the routines'; Kind: cokText;
         DefaultValue: ''; Hint: 'Like { }; empty: no comment is required'),
     (Rule: 'LocalSectionOrder'; Name: 'Order'; Caption: 'Order of the sections'; Kind: cokTextList;
-        DefaultValue: 'label;const;type;var'),
-    (Rule: 'LocalSectionOrder'; Name: 'NestedRoutines'; Caption: 'Nested routines'; Kind: cokChoice;
-        DefaultValue: 'Any'; Choices: 'AfterSections=After all sections|Any=Anywhere'),
+        DefaultValue: 'label;const;type;var';
+        Hint: 'Words: label, const, type, var and routines (the nested routines), one per line; a word that is not listed'
+        + ' may be anywhere'),
     (Rule: 'GlobalVariables'; Name: 'AllowFormVariables'; Caption: 'Allow the variables of auto-created forms';
         DefaultValue: CODE_STYLE_TRUE),
     (Rule: 'GlobalVariables'; Name: 'AllowedNames'; Caption: 'Allowed variables'; Kind: cokTextList; DefaultValue: ''),
@@ -1095,12 +1230,19 @@ const
         Choices: 'Never=Never|Code=After statements and declarations, not after routine headers|Any=Anywhere'),
     (Rule: 'TrailingComments'; Name: 'SpacesBefore'; Caption: 'Spaces before the comment'; Kind: cokQuantity;
         DefaultValue: 'AtLeast:1'; MinValue: 0; MaxValue: 20),
+    (Rule: 'TrailingComments'; Name: 'AlignInColumn'; Caption: 'The comments of consecutive lines start in one column';
+        Kind: cokChoice; DefaultValue: 'General'; Choices: 'Required=Required|' + CHOICES_ALIGNMENT;
+        Hint: 'Allowed: more spaces than Spaces before the comment may align it'),
     (Rule: 'DeclarationComments'; Name: 'Required'; Caption: 'Declarations that need a comment'; Kind: cokChoice;
         DefaultValue: 'None';
         Choices: 'None=None|Public=Public and published members and routines|Protected=Protected, public and published members and routines'
         + '|All=All members and routines'),
     (Rule: 'DeclarationComments'; Name: 'Style'; Caption: 'Style of the comments'; Kind: cokChoice;
-        DefaultValue: 'Any'; Choices: 'Line=A comment above the declaration|XmlDoc=/// XML documentation|Any=Any'),
+        DefaultValue: 'Any';
+        Choices: 'Line=A comment above the declaration|XmlDoc=/// XML documentation'
+        + '|AfterHeader=A comment between the header of an implementation and its begin|Any=Any'),
+    (Rule: 'DeclarationComments'; Name: 'OverloadGroups'; Caption: 'One comment above overloaded routines covers all of them';
+        DefaultValue: CODE_STYLE_FALSE; Hint: 'For overloads declared one after another'),
     (Rule: 'DeclarationComments'; Name: 'NoDuplicates'; Caption: 'Comments are not repeated in implementation';
         DefaultValue: CODE_STYLE_FALSE),
     (Rule: 'DeclarationComments'; Name: 'FieldCommentAtProperty'; Caption: 'The comment of a field is repeated at its property';
@@ -1128,6 +1270,8 @@ const
     (Rule: 'ForbiddenWords'; Name: 'CheckStrings'; Caption: 'Also string literals'; DefaultValue: CODE_STYLE_TRUE),
     (Rule: 'UnitHeaderComment'; Name: 'Pattern'; Caption: 'Regular expression of the comment'; Kind: cokText;
         DefaultValue: ''; Hint: 'Empty: any comment'),
+    (Rule: 'UnitHeaderComment'; Name: 'Position'; Caption: 'The comment is written'; Kind: cokChoice;
+        DefaultValue: 'BeforeUnit'; Choices: 'BeforeUnit=Before the line of unit|AfterUnit=After the line of unit|Any=Any'),
     // Language features
     (Rule: 'EmptyExcept'; Name: 'AllowWithComment'; Caption: 'Allow an except block with only a comment';
         DefaultValue: CODE_STYLE_FALSE),
@@ -1156,7 +1300,7 @@ const
         DefaultValue: '50'; MinValue: 5; MaxValue: 1000)
   );
 
-  CODE_STYLE_DEFAULTS: array[0..69] of TCodeStyleDefaultInfo = (
+  CODE_STYLE_DEFAULTS: array[0..77] of TCodeStyleDefaultInfo = (
     // Blank lines
     (Rule: 'BlankLinesNestedRoutines'; Option: 'LinesBefore'; Value: 'Exactly:1'),
     (Rule: 'BlankLinesNestedRoutines'; Option: 'LinesAfter'; Value: 'Exactly:1'),
@@ -1166,6 +1310,7 @@ const
     (Rule: 'BlankLinesClassComment'; Option: 'LinesAfter'; Value: 'Exactly:1'),
     // Indentation
     (Rule: 'IndentCaseBegin'; Option: 'Indent'; Value: '0'),
+    (Rule: 'IndentConditionalBlocks'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentCaseElse'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentBeginOfStatement'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentRoutineBody'; Option: 'Indent'; Value: '0'),
@@ -1185,17 +1330,24 @@ const
     (Rule: 'SpacesRange'; Option: 'SpacesAfter'; Value: 'AtMost:1'),
     (Rule: 'SpacesDot'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesDot'; Option: 'SpacesAfter'; Value: 'Exactly:0'),
+    (Rule: 'SpacesDot'; Option: 'Alignment'; Value: 'Forbidden'),
     // Spaces around punctuation and brackets
     (Rule: 'SpacesComma'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesSemicolon'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
-    (Rule: 'SpacesColonDeclaration'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
+    (Rule: 'SpacesColonVariables'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
+    (Rule: 'SpacesColonParameters'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
+    (Rule: 'SpacesColonResult'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
+    (Rule: 'SpacesColonExceptionHandler'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesColonCaseLabel'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesColonRecordConstant'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesColonFormat'; Option: 'SpacesBefore'; Value: 'Exactly:0'),
     (Rule: 'SpacesColonFormat'; Option: 'SpacesAfter'; Value: 'Exactly:0'),
     (Rule: 'SpacesCallParentheses'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
     (Rule: 'SpacesDeclarationParentheses'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
+    (Rule: 'SpacesImplementationParentheses'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
+    (Rule: 'SpacesHeritageParentheses'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
     (Rule: 'SpacesIndexBrackets'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
+    (Rule: 'SpacesPropertyBrackets'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
     (Rule: 'SpacesGenericBrackets'; Option: 'SpacesBeforeOpening'; Value: 'Exactly:0'),
     // Naming
     (Rule: 'NamesClasses'; Option: 'Prefixes'; Value: 'T'),
