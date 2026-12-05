@@ -70,13 +70,13 @@ type
     function InternalParse: Boolean;
     // Reads all tokens of the source with their conditional context
     procedure ReadSourceTokens;
-    // Index of the idsIf entry of the innermost level among the first ACount conditional states of the lexer, -1 if none
-    function FindIfLevelStart(ACount: Integer): Integer;
-    // True when the first ACount conditional states of the lexer are all first branches (idsIf)
-    function IsFirstBranches(ACount: Integer): Boolean;
-    // Fills the conditional context of the compiler directive just read; APreviousStateLength is the length of the
-    // conditional states of the lexer before the directive
-    procedure FillDirectiveContext(var AToken: TPasLexerMinimalState; APreviousStateLength: Integer);
+    // Kind of the compiler directive whose name the lexer reads as ADirectiveToken
+    function GetDirectiveKind(ADirectiveToken: TTokenKind): TCompilerDirectiveKind;
+    // Fills the conditional context of the compiler directive just read and applies the directive to the open
+    // conditional levels: AParsedLevels has an entry for every open level, True when the code around the level is
+    // parsed; AIsCodeInParsedBranch tells whether the code after the directive is parsed
+    procedure FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+        var AIsCodeInParsedBranch: Boolean);
     // Visual column (0-based) after the character AChar that starts at the visual column AColumn
     function GetNextVisualColumn(AColumn: Integer; AChar: Char): Integer;
     // Splits the source into lines
@@ -251,15 +251,15 @@ end;
 
 procedure TPasParser.ReadSourceTokens;
 var
-  Capacity, StateLength: Integer;
+  Capacity: Integer;
   IsCodeInParsedBranch: Boolean;
+  ParsedLevels: TArray<Boolean>;
   Token: PPasLexerMinimalState;
 begin
   Capacity := Max(Trunc(Length(FDataString) / SIZE_TOKEN_RATIO), MIN_TOKEN_CAPACITY);
   SetLength(FSourceTokens, Capacity);
   FSourceTokensCount := 0;
-  // The conditional states of the lexer change only at the directives: the context of the code is kept between them
-  StateLength := 0;
+  // The conditional context changes only at the directives: the context of the code is kept between them
   IsCodeInParsedBranch := True;
   try
     FLexer.SetData(FDataString);
@@ -275,11 +275,7 @@ begin
       Token^.FillFromLexer(FLexer);
       Token^.SourceTokenIndex := FSourceTokensCount;
       if FLexer.TokenID = tkCompilerDirective then
-      begin
-        FillDirectiveContext(Token^, StateLength);
-        StateLength := Length(FLexer.LexerState.IfDirectiveStateArray);
-        IsCodeInParsedBranch := IsFirstBranches(StateLength);
-      end
+        FillDirectiveContext(Token^, ParsedLevels, IsCodeInParsedBranch)
       else
       begin
         Token^.IfDepth := FLexer.LexerState.Counters.IfDirectiveCount;
@@ -294,55 +290,59 @@ begin
   end;
 end;
 
-function TPasParser.FindIfLevelStart(ACount: Integer): Integer;
+function TPasParser.GetDirectiveKind(ADirectiveToken: TTokenKind): TCompilerDirectiveKind;
 begin
-  // The entries above the idsIf entry of a level are only its idsElseIf and idsElse entries
-  Result := ACount - 1;
-  while (Result >= 0) and (FLexer.LexerState.IfDirectiveStateArray[Result] <> idsIf) do
-    Dec(Result);
-end;
-
-function TPasParser.IsFirstBranches(ACount: Integer): Boolean;
-var
-  i: Integer;
-begin
-  for i := 0 to ACount - 1 do
-    if FLexer.LexerState.IfDirectiveStateArray[i] <> idsIf then
-      Exit(False);
-  Result := True;
-end;
-
-procedure TPasParser.FillDirectiveContext(var AToken: TPasLexerMinimalState; APreviousStateLength: Integer);
-var
-  StateLength: Integer;
-begin
-  // The lexer has already applied the directive: {$IF...} added an idsIf entry, {$ELSEIF} and {$ELSE} added a branch
-  // entry, {$ENDIF} removed the entries of its level, any other directive did not change the states. The counter of
-  // the open levels already counts the level opened by {$IF...} and no longer counts the level closed by {$ENDIF}.
-  StateLength := Length(FLexer.LexerState.IfDirectiveStateArray);
-  AToken.IfDepth := FLexer.LexerState.Counters.IfDirectiveCount;
-  if StateLength < APreviousStateLength then
-  begin
-    AToken.DirectiveKind := cdkEndIf;
-    Inc(AToken.IfDepth);
-    AToken.IsInParsedBranch := IsFirstBranches(StateLength);
-  end
-  else if StateLength > APreviousStateLength then
-  begin
-    case FLexer.LexerState.IfDirectiveStateArray[StateLength - 1] of
-      idsElseIf:
-        AToken.DirectiveKind := cdkElseIf;
-      idsElse:
-        AToken.DirectiveKind := cdkElse;
-    else
-      AToken.DirectiveKind := cdkIf;
-    end;
-    AToken.IsInParsedBranch := IsFirstBranches(FindIfLevelStart(StateLength));
-  end
+  case ADirectiveToken of
+    tkIfDefDirective, tkIfNDefDirective, tkIf, tkIfOptDirective:
+      Result := cdkIf;
+    tkElseIfDirective:
+      Result := cdkElseIf;
+    tkElse:
+      Result := cdkElse;
+    tkEndIfDirective, tkIfEndDirective:
+      Result := cdkEndIf;
   else
-  begin
+    Result := cdkOther;
+  end;
+end;
+
+procedure TPasParser.FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+    var AIsCodeInParsedBranch: Boolean);
+var
+  Depth: Integer;
+begin
+  // Only the first branch of every level is parsed. A conditional directive gets the level it belongs to: {$IF...} the
+  // level it opens, {$ENDIF} the level it closes; it is in the parsed branch when the code around its level is parsed.
+  AToken.DirectiveKind := GetDirectiveKind(FLexer.LexerState.DirectiveToken);
+  Depth := Length(AParsedLevels);
+  // With IgnoreCompilerDirectiveChecks the lexer skips a directive that matches no open level
+  if (Depth = 0) and (AToken.DirectiveKind in [cdkElseIf, cdkElse, cdkEndIf]) then
     AToken.DirectiveKind := cdkOther;
-    AToken.IsInParsedBranch := IsFirstBranches(StateLength);
+
+  case AToken.DirectiveKind of
+    cdkIf:
+    begin
+      SetLength(AParsedLevels, Depth + 1);
+      AParsedLevels[Depth] := AIsCodeInParsedBranch;
+      AToken.IfDepth := Depth + 1;
+      AToken.IsInParsedBranch := AIsCodeInParsedBranch;
+    end;
+    cdkElseIf, cdkElse:
+    begin
+      AToken.IfDepth := Depth;
+      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
+      AIsCodeInParsedBranch := False;
+    end;
+    cdkEndIf:
+    begin
+      AToken.IfDepth := Depth;
+      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
+      AIsCodeInParsedBranch := AParsedLevels[Depth - 1];
+      SetLength(AParsedLevels, Depth - 1);
+    end;
+  else
+    AToken.IfDepth := Depth;
+    AToken.IsInParsedBranch := AIsCodeInParsedBranch;
   end;
 end;
 

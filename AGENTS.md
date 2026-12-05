@@ -165,8 +165,12 @@ the first token. In addition:
   `idsIf` indexes are used (bracket counters at the start of the level and at
   the end of its first branch), and every other branch must end with the
   counters of the first one. A token is in the first branch of every level
-  when all entries are `idsIf`; `TPasParser` and
-  `NextTokenNoDirectiveBranching` rely on that. A repeated `{$ELSE}` is valid
+  when all entries are `idsIf`; `NextTokenNoDirectiveBranching` relies on
+  that. On a `tkCompilerDirective` token `DirectiveToken` is the kind of the
+  directive name from the keyword table (`tkIfDefDirective`, `tkElse`,
+  `tkIdentifier` for `{$R+}`); `TPasParser` takes the directive kind from it
+  and keeps its own stack of the parsed levels, it does not read the state
+  arrays. A repeated `{$ELSE}` is valid
   (Delphi compiles it), `{$ELSEIF}` after `{$ELSE}` raises "Unexpected ELSE"
   (E2029 in Delphi). With `IgnoreCompilerDirectiveChecks` a directive that
   matches no open level is skipped.
