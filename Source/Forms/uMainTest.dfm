@@ -147,4 +147,22 @@ object fmMainTest: TfmMainTest
     TabOrder = 11
     OnClick = Button11Click
   end
+  object Button12: TButton
+    Left = 175
+    Top = 375
+    Width = 75
+    Height = 25
+    Caption = 'Button12'
+    TabOrder = 12
+    OnClick = Button12Click
+  end
+  object Button13: TButton
+    Left = 96
+    Top = 406
+    Width = 154
+    Height = 25
+    Caption = 'Show code style settings'
+    TabOrder = 13
+    OnClick = Button13Click
+  end
 end

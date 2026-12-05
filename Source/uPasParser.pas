@@ -1,5 +1,5 @@
 ﻿(*******************************************************************************
-*  Copyright © 2025 Pervov Evgeny                                              *
+*  Copyright © 2025 - 2026 Pervov Evgeny                                       *
 *                                                                              *
 *  Licensed under the Apache License, Version 2.0 (the "License");             *
 *  you may not use this file except in compliance with the License.            *
@@ -17,8 +17,8 @@
 *  Created: 16.03.2025                                                         *
 *  Class: TPasParser                                                           *
 *  Description: Pascal source code parser based on TPasLexer tokenizer/lexer   *
-*  Version: 0.2                                                                *
-*  Last modified: 10.05.2025                                                   *
+*  Version: 0.5                                                                *
+*  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
 *******************************************************************************)
@@ -32,67 +32,78 @@ uses
   uPasLexer, uPasParserTypes, uPasLexerTypes, uPasParserGrammar;
 
 const
+  // Expected average count of characters per token, used to size the token arrays
   SIZE_TOKEN_RATIO = 3.5;
-  TOKEN_INCREASE_COUNT = 200;
+  MIN_TOKEN_CAPACITY = 16;
+  // Tab width for the visual columns, the same as the default of the Delphi editor
+  DEFAULT_TAB_WIDTH = 8;
 
 type
-  // +++ распарсить токены без whitespace. Запоминать статус токенайзера только на значимых токенах.
-  // Отталкиваться в проверке правил от значимых токенов. Попробовать предпарсер, который убирает conditional compile
-  // путем оставления только первого блока, без else.
-
   TParserParsedStateEnumerator = class;
   TParserErrorEnumerator = class;
-  //TLexemeNodes = class;
 
-  {TLexemeNode = class(TObject)
-  private
-    FParent: TLexemeNode;
-    FNodeType: TLexemeType;
-    FChildren: TLexemeNodes;
-  public
-    constructor Create(AParent: TLexemeNode; ANodeType: TLexemeType);
-
-    function GetFirstChild: TLexemeNode;
-    function GetLastChild: TLexemeNode;
-    function GetNextTraversal: TLexemeNode;
-    function GetPrevTraversal: TLexemeNode;
-    function GetNextSibling: TLexemeNode;
-    function GetPrevSibling: TLexemeNode;
-
-    property Parent: TLexemeNode read FParent;
-  end;
-
-  TLexemeNodes = class(TObject)
-  private
-    FFirst: TLexemeNode;
-    FLast: TLexemeNode;
-  public
-    function GetFirst: TLexemeNode;
-    function GetLast: TLexemeNode;
-  end; }
-
+  // Parser of Pascal source code.
+  // It reads all tokens of the source with TPasLexer (SourceTokenItem), keeps the tokens of the code compiled when the
+  // first branch of every conditional directive is taken, without the compiler directives (ParsedStateItem), and builds
+  // the lexeme tree from them (RootLexeme). The tokens of both lists carry the layout data for code style checks: line,
+  // column, whitespace around the token and its place on the line, and the conditional context of the token (level,
+  // directive kind, parsed branch); LineItem describes the lines of the source.
   TPasParser = class(TObject)
   private
     FLexer: TPasLexer;
     FDataString: string;
+    // All tokens of the source, including the compiler directives and the inactive conditional branches
+    FSourceTokens: TLexerStateArray;
+    FSourceTokensCount: Integer;
+    // Tokens of the parsed code: without the compiler directives and the inactive conditional branches
     FParsedStates: TLexerStateArray;
+    FParsedStatesCount: Integer;
+    FLines: TArray<TPasLineInfo>;
     FRootLexemeNode: TBaseLexemeNode;
+    // Node of every parsed state, built by the first call of GetTokenNode
+    FTokenNodes: TArray<TBaseLexemeNode>;
+    FTabWidth: Integer;
     FErrorOutputArray: TArray<TParseErrorItem>;
     FParsedStateEnumerator: TParserParsedStateEnumerator;
     FErrorEnumerator: TParserErrorEnumerator;
 
-    FParsedStatesCount: Integer;  // +++ возможно не нужны некоторые поля
-    FParsedStatesSize: Integer;
+    function InternalParse: Boolean;
+    // Reads all tokens of the source with their conditional context
+    procedure ReadSourceTokens;
+    // Kind of the compiler directive whose name the lexer reads as ADirectiveToken
+    function GetDirectiveKind(ADirectiveToken: TTokenKind): TCompilerDirectiveKind;
+    // Fills the conditional context of the compiler directive just read and applies the directive to the open
+    // conditional levels: AParsedLevels has an entry for every open level, True when the code around the level is
+    // parsed; AIsCodeInParsedBranch tells whether the code after the directive is parsed
+    procedure FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+        var AIsCodeInParsedBranch: Boolean);
+    // Visual column (0-based) after the character AChar that starts at the visual column AColumn
+    function GetNextVisualColumn(AColumn: Integer; AChar: Char): Integer;
+    // Splits the source into lines
+    procedure FillLines;
+    // Fills the lines and the layout fields of the source tokens
+    procedure FillLayout;
+    // Copies the tokens of the code to parse into the parsed states
+    procedure FillParsedStates;
+    // Builds the lexeme tree; on a syntax error adds it to the errors and returns False
+    function BuildLexemeTree: Boolean;
+    procedure FillTokenNodes;
+    // True when the line (0-based) holds comments and no code, also a blank line inside a multi-line comment
+    function IsCommentLine(ALineIndex: Integer): Boolean;
+    // True when the line (0-based) continues a comment started on a line above
+    function IsLineInsideComment(ALineIndex: Integer): Boolean;
+    procedure AddError(ALineNumber, ALinePosition: Integer; const AMessage: string);
 
-    procedure InternalParse;
-
+    function GetSourceTokenCount: Integer;
+    function GetSourceTokenItem(AIndex: Integer): TPasLexerMinimalState;
     function GetParsedStateCount: Integer;
     function GetParsedStateItem(AIndex: Integer): TPasLexerMinimalState;
-
+    function GetLineCount: Integer;
+    function GetLineItem(ALineNumber: Integer): TPasLineInfo;
+    function GetTokenNode(AIndex: Integer): TBaseLexemeNode;
+    procedure SetTabWidth(AValue: Integer);
     function GetErrorCount: Integer;
     function GetErrorItem(AIndex: Integer): TParseErrorItem;
-
-    procedure SetParsedSize(ANewSize: Integer);
   public
     constructor Create;
     destructor Destroy; override;
@@ -101,16 +112,50 @@ type
     class function TryGetEncodingByPreamble(AStream: TStream): TEncoding; overload;
     class function GetFileDataString(const AFileName: string): string;
 
+    // Parses the source. Returns False when the source has a syntax error or unbalanced conditional directives,
+    // ErrorItem describes the error and RootLexeme is nil. The tokens and the lines are available in both cases (after
+    // a lexer error, the tokens read before it).
     function ParseFile(const AFileName: string): Boolean;
     function ParseString(const ADataString: string): Boolean;
     procedure Clear;
 
+    // Comments are returned as indexes of their source tokens. A comment spanning several lines is a comment token on
+    // every line (tkCurlyComment or tkStarParenComment), the line breaks between them are tkCRLFComment tokens and are
+    // not returned. The comments of the lines dropped from the parsed states are found too.
+
+    // Source token indexes of the comments from AFirstIndex to ALastIndex of the source tokens
+    function GetCommentsBetween(AFirstIndex, ALastIndex: Integer): TArray<Integer>;
+    // Comments on the lines right above ANode: the lines that hold only comments, without a blank line between them
+    // and the node. Empty when the node does not start its line. A comment started after code on its line is not taken.
+    function GetCommentsAbove(ANode: TBaseLexemeNode): TArray<Integer>;
+    // Comment at the end of the last line of ANode: after the node and an optional ';' or ',', followed by nothing but
+    // comments up to the end of the line; -1 if there is none
+    function GetTrailingComment(ANode: TBaseLexemeNode): Integer;
+    // Comments between the heading of ARoutine and its first local section or its body; empty for a routine without a
+    // body (forward, external)
+    function GetRoutineHeadingComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
+
     property DataString: string read FDataString;
+    // All tokens of the source, including the compiler directives and the inactive conditional branches
+    property SourceTokenCount: Integer read GetSourceTokenCount;
+    property SourceTokenItem[AIndex: Integer]: TPasLexerMinimalState read GetSourceTokenItem;
+    // Tokens of the parsed code, the lexeme nodes refer to them
     property ParsedStateCount: Integer read GetParsedStateCount;
     property ParsedStateItem[AIndex: Integer]: TPasLexerMinimalState read GetParsedStateItem;
+    // Lines of the source; ALineNumber is 1-based like TPasLexerMinimalState.CurrentLine
+    property LineCount: Integer read GetLineCount;
+    property LineItem[ALineNumber: Integer]: TPasLineInfo read GetLineItem;
     property ErrorCount: Integer read GetErrorCount;
     property ErrorItem[AIndex: Integer]: TParseErrorItem read GetErrorItem;
+    // Root of the lexeme tree, nil when the source has an error
     property RootLexeme: TBaseLexemeNode read FRootLexemeNode;
+    // Node of the parsed state AIndex: the innermost node whose range holds the state and whose children do not cover
+    // it. For a significant token this is the node that has it among its own tokens (GetOwnTokenIndexes); whitespace
+    // and comments get the innermost node around them. nil when the tree is not built. The map is built on the first
+    // call, so parsing does not pay for it when no check needs it.
+    property TokenNode[AIndex: Integer]: TBaseLexemeNode read GetTokenNode;
+    // Width of a tab for VisualColumn and VisualIndent, DEFAULT_TAB_WIDTH by default; applies to the next parsing
+    property TabWidth: Integer read FTabWidth write SetTabWidth;
 
     property ParsedStateEnum: TParserParsedStateEnumerator read FParsedStateEnumerator;
     property ErrorEnum: TParserErrorEnumerator read FErrorEnumerator;
@@ -149,60 +194,15 @@ type
 implementation
 
 uses
-  // +++ убрать лишние юниты
   uPasExceptions;
 
-{ TLexemeNode }
- {
-constructor TLexemeNode.Create(AParent: TLexemeNode; ANodeType: TLexemeType);
-begin
-  inherited Create;
-
-  FParent := AParent;
-  FNodeType := ANodeType;
-end;
-
-function TLexemeNode.GetFirstChild: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNode.GetLastChild: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNode.GetNextTraversal: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNode.GetPrevTraversal: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNode.GetNextSibling: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNode.GetPrevSibling: TLexemeNode;
-begin
-
-end;
-       }
-{ TLexemeNodes }
-   {
-function TLexemeNodes.GetFirst: TLexemeNode;
-begin
-
-end;
-
-function TLexemeNodes.GetLast: TLexemeNode;
-begin
-
-end;  }
+const
+  // Whitespace characters, the same as for tkSpace of the lexer
+  WHITESPACE_CHARS = [#1..#9, #11..#12, #14..#32];
+  // Tokens that are not content of a line for the layout fields
+  LINE_LAYOUT_TOKENS = [tkSpace, tkCRLF, tkCRLFComment];
+  // Tokens of the comment text: a comment spanning several lines is one of them on every line
+  COMMENT_PART_TOKENS = [tkCurlyComment, tkSingleLineComment, tkStarParenComment];
 
 { TPasParser }
 
@@ -211,6 +211,7 @@ begin
   inherited Create;
 
   FLexer := TPasLexer.Create;
+  FTabWidth := DEFAULT_TAB_WIDTH;
   FParsedStateEnumerator := TParserParsedStateEnumerator.Create(Self);
   FErrorEnumerator := TParserErrorEnumerator.Create(Self);
 end;
@@ -225,158 +226,450 @@ begin
   inherited Destroy;
 end;
 
-procedure TPasParser.InternalParse;
+function TPasParser.InternalParse: Boolean;
 var
-  WatchedDirectiveIndex, InitialTokensCount, InitialTokensSize, CurrentOutputIndex, LastCRLFIndex, DirStateLen, i: Integer;
-  AddToken, WasSignificantToken, WasNotAddedToken: Boolean;
-  InitialTokens: TLexerStateArray;
-  AddTokenFlags: TArray<Boolean>;
+  WasLexerError: Boolean;
 begin
-  WatchedDirectiveIndex := -1;
-  InitialTokensCount := 0;
-
-  InitialTokensSize := Trunc(Length(FDataString) / SIZE_TOKEN_RATIO);
-  if InitialTokensSize = 0 then InitialTokensSize := 1;
-  SetLength(InitialTokens, InitialTokensSize);
-  SetLength(AddTokenFlags, InitialTokensSize);
-
-  FLexer.SetData(FDataString);
-  if FLexer.TokenID <> tkEOF then
-    repeat
-      DirStateLen := Length(FLexer.LexerState.IfDirectiveStateArray);
-
-      if WatchedDirectiveIndex = -1 then
-      begin
-        if DirStateLen = 0 then
-          AddToken := True
-        else
-        begin
-          if FLexer.LexerState.IfDirectiveStateArray[High(FLexer.LexerState.IfDirectiveStateArray)] = idsIf then
-          begin
-            WatchedDirectiveIndex := High(FLexer.LexerState.IfDirectiveStateArray);
-            AddToken := True;
-          end
-          else
-            AddToken := False;
-        end;
-      end
-      else
-      begin
-        if DirStateLen <= WatchedDirectiveIndex then
-        begin
-          Dec(WatchedDirectiveIndex);
-          if WatchedDirectiveIndex = -1 then
-            AddToken := True
-          else
-            AddToken := FLexer.LexerState.IfDirectiveStateArray[WatchedDirectiveIndex] = idsIf;
-        end
-        else
-        begin
-          if DirStateLen = 0 then
-            AddToken := True
-          else
-          begin
-            if (DirStateLen - 2) = WatchedDirectiveIndex then
-            begin
-              if (FLexer.LexerState.IfDirectiveStateArray[WatchedDirectiveIndex] = idsIf)
-                  and (FLexer.LexerState.IfDirectiveStateArray[High(FLexer.LexerState.IfDirectiveStateArray)] = idsIf)
-              then
-              begin
-                Inc(WatchedDirectiveIndex);
-                AddToken := True;
-              end
-              else
-                AddToken := False;
-            end
-            else
-              AddToken := FLexer.LexerState.IfDirectiveStateArray[WatchedDirectiveIndex] = idsIf;
-          end;
-        end;
-      end;
-
-      if AddToken and (FLexer.TokenID = tkCompilerDirective) then
-        AddToken := False;
-
-      InitialTokens[InitialTokensCount].FillFromLexer(FLexer);
-      AddTokenFlags[InitialTokensCount] := AddToken;
-
-      Inc(InitialTokensCount);
-      if InitialTokensCount >= InitialTokensSize then
-      begin
-        InitialTokensSize := InitialTokensSize + TOKEN_INCREASE_COUNT;
-        SetLength(InitialTokens, InitialTokensSize);
-        SetLength(AddTokenFlags, InitialTokensSize);
-      end;
-    until not FLexer.NextToken;
-
-  // Remove branching compiler directives
-  if InitialTokensCount = 0 then
-    SetParsedSize(0)
-  else
-  begin
-    SetParsedSize(InitialTokensCount);
-
-    CurrentOutputIndex := 0;
-    LastCRLFIndex := 0;
-    WasSignificantToken := False;
-    WasNotAddedToken := False;
-    for i := Low(InitialTokens) to High(InitialTokens) do
+  WasLexerError := False;
+  try
+    ReadSourceTokens;
+  except
+    on E: EPasLexerException do
     begin
-      if AddTokenFlags[i] then
-      begin
-        FParsedStates[CurrentOutputIndex] := InitialTokens[i];
-        Inc(CurrentOutputIndex);
-      end
-      else
-        WasNotAddedToken := True;
-
-      if InitialTokens[i].CurrentToken in [tkCRLF, tkCRLFComment] then
-      begin
-        if not WasSignificantToken and WasNotAddedToken then
-          CurrentOutputIndex := LastCRLFIndex;
-
-        LastCRLFIndex := CurrentOutputIndex;
-        WasSignificantToken := False;
-        WasNotAddedToken := False;
-      end
-      else if not(InitialTokens[i].CurrentToken in UNSIGNIFICANT_TOKENS)
-          and AddTokenFlags[i]
-      then
-        WasSignificantToken := True;
+      AddError(E.LineNumber, E.LineCharIndex, E.Message);
+      WasLexerError := True;
     end;
-
-    FParsedStatesCount := CurrentOutputIndex;
-    SetParsedSize(FParsedStatesCount);
   end;
 
-  // Creating lexeme tree
-  FRootLexemeNode := TRootLexemeNode.Create(nil, @FParsedStates, 0, FParsedStatesCount);
+  // After a lexer error the tokens read before it are available, but the tree is not built
+  FillLayout;
+  FillParsedStates;
+  if WasLexerError then
+    Exit(False);
+  Result := BuildLexemeTree;
+end;
+
+procedure TPasParser.ReadSourceTokens;
+var
+  Capacity: Integer;
+  IsCodeInParsedBranch: Boolean;
+  ParsedLevels: TArray<Boolean>;
+  Token: PPasLexerMinimalState;
+begin
+  Capacity := Max(Trunc(Length(FDataString) / SIZE_TOKEN_RATIO), MIN_TOKEN_CAPACITY);
+  SetLength(FSourceTokens, Capacity);
+  FSourceTokensCount := 0;
+  // The conditional context changes only at the directives: the context of the code is kept between them
+  IsCodeInParsedBranch := True;
+  try
+    FLexer.SetData(FDataString);
+    while FLexer.TokenID <> tkEOF do
+    begin
+      if FSourceTokensCount >= Capacity then
+      begin
+        Capacity := Capacity * 2;
+        SetLength(FSourceTokens, Capacity);
+      end;
+
+      Token := @FSourceTokens[FSourceTokensCount];
+      Token^.FillFromLexer(FLexer);
+      Token^.SourceTokenIndex := FSourceTokensCount;
+      if FLexer.TokenID = tkCompilerDirective then
+        FillDirectiveContext(Token^, ParsedLevels, IsCodeInParsedBranch)
+      else
+      begin
+        Token^.IfDepth := FLexer.LexerState.Counters.IfDirectiveCount;
+        Token^.IsInParsedBranch := IsCodeInParsedBranch;
+      end;
+      Inc(FSourceTokensCount);
+
+      FLexer.NextToken;
+    end;
+  finally
+    SetLength(FSourceTokens, FSourceTokensCount);
+  end;
+end;
+
+function TPasParser.GetDirectiveKind(ADirectiveToken: TTokenKind): TCompilerDirectiveKind;
+begin
+  case ADirectiveToken of
+    tkIfDefDirective, tkIfNDefDirective, tkIf, tkIfOptDirective:
+      Result := cdkIf;
+    tkElseIfDirective:
+      Result := cdkElseIf;
+    tkElse:
+      Result := cdkElse;
+    tkEndIfDirective, tkIfEndDirective:
+      Result := cdkEndIf;
+  else
+    Result := cdkOther;
+  end;
+end;
+
+procedure TPasParser.FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+    var AIsCodeInParsedBranch: Boolean);
+var
+  Depth: Integer;
+begin
+  // Only the first branch of every level is parsed. A conditional directive gets the level it belongs to: {$IF...} the
+  // level it opens, {$ENDIF} the level it closes; it is in the parsed branch when the code around its level is parsed.
+  AToken.DirectiveKind := GetDirectiveKind(FLexer.LexerState.DirectiveToken);
+  Depth := Length(AParsedLevels);
+  // With IgnoreCompilerDirectiveChecks the lexer skips a directive that matches no open level
+  if (Depth = 0) and (AToken.DirectiveKind in [cdkElseIf, cdkElse, cdkEndIf]) then
+    AToken.DirectiveKind := cdkOther;
+
+  case AToken.DirectiveKind of
+    cdkIf:
+    begin
+      SetLength(AParsedLevels, Depth + 1);
+      AParsedLevels[Depth] := AIsCodeInParsedBranch;
+      AToken.IfDepth := Depth + 1;
+      AToken.IsInParsedBranch := AIsCodeInParsedBranch;
+    end;
+    cdkElseIf, cdkElse:
+    begin
+      AToken.IfDepth := Depth;
+      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
+      AIsCodeInParsedBranch := False;
+    end;
+    cdkEndIf:
+    begin
+      AToken.IfDepth := Depth;
+      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
+      AIsCodeInParsedBranch := AParsedLevels[Depth - 1];
+      SetLength(AParsedLevels, Depth - 1);
+    end;
+  else
+    AToken.IfDepth := Depth;
+    AToken.IsInParsedBranch := AIsCodeInParsedBranch;
+  end;
+end;
+
+function TPasParser.GetNextVisualColumn(AColumn: Integer; AChar: Char): Integer;
+begin
+  if AChar = #9 then
+    Result := (AColumn div FTabWidth + 1) * FTabWidth
+  else
+    Result := AColumn + 1;
+end;
+
+procedure TPasParser.FillLines;
+var
+  Text: PChar;
+  TextLength, Position, LineStart, LineIndex, Indent, VisualIndent, i: Integer;
+begin
+  Text := PChar(FDataString);
+  TextLength := Length(FDataString);
+
+  // Line breaks are CR LF, CR or LF, the same as for the lexer
+  LineIndex := 0;
+  for Position := 0 to TextLength - 1 do
+    if (Text[Position] = #10) or ((Text[Position] = #13) and (Text[Position + 1] <> #10)) then
+      Inc(LineIndex);
+  // A line break at the end of the text does not start a new line
+  if (TextLength > 0) and CharInSet(Text[TextLength - 1], [#10, #13]) then
+    SetLength(FLines, LineIndex)
+  else
+    SetLength(FLines, LineIndex + 1);
+
+  LineIndex := 0;
+  LineStart := 0;
+  Position := 0;
+  while (Position < TextLength) and (LineIndex < Length(FLines)) do
+  begin
+    if CharInSet(Text[Position], [#10, #13]) then
+    begin
+      FLines[LineIndex].StartPos := LineStart;
+      FLines[LineIndex].LineLength := Position - LineStart;
+      Inc(LineIndex);
+      if (Text[Position] = #13) and (Text[Position + 1] = #10) then
+        Inc(Position);
+      LineStart := Position + 1;
+    end;
+    Inc(Position);
+  end;
+  if LineIndex < Length(FLines) then
+  begin
+    FLines[LineIndex].StartPos := LineStart;
+    FLines[LineIndex].LineLength := TextLength - LineStart;
+  end;
+
+  for i := 0 to High(FLines) do
+  begin
+    Indent := 0;
+    VisualIndent := 0;
+    while (Indent < FLines[i].LineLength) and CharInSet(Text[FLines[i].StartPos + Indent], WHITESPACE_CHARS) do
+    begin
+      VisualIndent := GetNextVisualColumn(VisualIndent, Text[FLines[i].StartPos + Indent]);
+      Inc(Indent);
+    end;
+    FLines[i].Indent := Indent;
+    FLines[i].VisualIndent := VisualIndent;
+    FLines[i].IsBlank := Indent = FLines[i].LineLength;
+    FLines[i].FirstTokenIndex := -1;
+    FLines[i].LastTokenIndex := -1;
+  end;
+end;
+
+procedure TPasParser.FillLayout;
+var
+  i, LineIndex, EndLineIndex, EndPos, LastContentLineIndex, NextContentLineIndex: Integer;
+  VisualLineIndex, VisualPosition, VisualColumn: Integer;
+  EndLineIndexes: TArray<Integer>;
+  Token: PPasLexerMinimalState;
+  Text: PChar;
+begin
+  FillLines;
+  SetLength(EndLineIndexes, FSourceTokensCount);
+  Text := PChar(FDataString);
+
+  LineIndex := 0;
+  LastContentLineIndex := -1;
+  VisualLineIndex := -1;
+  VisualPosition := 0;
+  VisualColumn := 0;
+  for i := 0 to FSourceTokensCount - 1 do
+  begin
+    Token := @FSourceTokens[i];
+    // The lines are recomputed from the text: the lexer counts a directive spanning several lines as one line
+    while (LineIndex < High(FLines)) and (FLines[LineIndex + 1].StartPos <= Integer(Token^.CurrentIndex)) do
+      Inc(LineIndex);
+    Token^.CurrentLine := LineIndex + 1;
+    Token^.CurrentLineStartPos := FLines[LineIndex].StartPos;
+    if FLines[LineIndex].FirstTokenIndex < 0 then
+      FLines[LineIndex].FirstTokenIndex := i;
+    FLines[LineIndex].LastTokenIndex := i;
+
+    // The visual column goes on from the previous token of the line, so every character is passed once
+    if VisualLineIndex <> LineIndex then
+    begin
+      VisualLineIndex := LineIndex;
+      VisualPosition := FLines[LineIndex].StartPos;
+      VisualColumn := 0;
+    end;
+    while VisualPosition < Integer(Token^.CurrentIndex) do
+    begin
+      VisualColumn := GetNextVisualColumn(VisualColumn, Text[VisualPosition]);
+      Inc(VisualPosition);
+    end;
+    Token^.VisualColumn := VisualColumn + 1;
+
+    EndLineIndex := LineIndex;
+    EndPos := Integer(Token^.CurrentIndex) + Token^.TokenLength - 1;
+    while (EndLineIndex < High(FLines)) and (FLines[EndLineIndex + 1].StartPos <= EndPos) do
+      Inc(EndLineIndex);
+    EndLineIndexes[i] := EndLineIndex;
+
+    Token^.IsFirstOnLine := LastContentLineIndex < LineIndex;
+    if not (Token^.CurrentToken in LINE_LAYOUT_TOKENS) then
+      LastContentLineIndex := EndLineIndex;
+
+    if (i > 0) and (FSourceTokens[i - 1].CurrentToken = tkSpace) then
+      Token^.SpaceBefore := FSourceTokens[i - 1].TokenLength;
+    if (i < FSourceTokensCount - 1) and (FSourceTokens[i + 1].CurrentToken = tkSpace) then
+      Token^.SpaceAfter := FSourceTokens[i + 1].TokenLength;
+  end;
+
+  NextContentLineIndex := MaxInt;
+  for i := FSourceTokensCount - 1 downto 0 do
+  begin
+    Token := @FSourceTokens[i];
+    Token^.IsLastOnLine := NextContentLineIndex > EndLineIndexes[i];
+    if not (Token^.CurrentToken in LINE_LAYOUT_TOKENS) then
+      NextContentLineIndex := Integer(Token^.CurrentLine) - 1;
+  end;
+end;
+
+procedure TPasParser.FillParsedStates;
+var
+  i, j, LineOutputStart, LineSourceStart: Integer;
+  LineHasCode, LineHasRemovedTokens: Boolean;
+  Token: PPasLexerMinimalState;
+begin
+  SetLength(FParsedStates, FSourceTokensCount);
+  FParsedStatesCount := 0;
+  LineOutputStart := 0;
+  LineSourceStart := 0;
+  LineHasCode := False;
+  LineHasRemovedTokens := False;
+  for i := 0 to FSourceTokensCount - 1 do
+  begin
+    Token := @FSourceTokens[i];
+    if Token^.IsInParsedBranch and (Token^.DirectiveKind = cdkNone) then
+    begin
+      Token^.ParsedStateIndex := FParsedStatesCount;
+      FParsedStates[FParsedStatesCount] := Token^;
+      Inc(FParsedStatesCount);
+      if not (Token^.CurrentToken in INSIGNIFICANT_TOKENS) then
+        LineHasCode := True;
+    end
+    else
+      LineHasRemovedTokens := True;
+
+    if Token^.CurrentToken in [tkCRLF, tkCRLFComment] then
+    begin
+      // A line that held only removed tokens, whitespace and comments is dropped completely
+      if LineHasRemovedTokens and not LineHasCode then
+      begin
+        FParsedStatesCount := LineOutputStart;
+        for j := LineSourceStart to i do
+          FSourceTokens[j].ParsedStateIndex := -1;
+      end;
+      LineOutputStart := FParsedStatesCount;
+      LineSourceStart := i + 1;
+      LineHasCode := False;
+      LineHasRemovedTokens := False;
+    end;
+  end;
+  SetLength(FParsedStates, FParsedStatesCount);
+end;
+
+function TPasParser.BuildLexemeTree: Boolean;
+begin
+  FRootLexemeNode := TRootLexemeNode.Create(@FParsedStates, FParsedStatesCount);
   try
     FRootLexemeNode.ParseItself;
+    Result := True;
   except
-    on E: Exception do
+    on E: EPasGrammarParserException do
     begin
       FreeAndNil(FRootLexemeNode);
-      if E is EPasGrammarParserException then
-        raise Exception.CreateFmt(E.Message + '(Line: %d; Pos: %d; Token: %s)', [EPasGrammarParserException(E).LineNumber,
-            EPasGrammarParserException(E).LineCharIndex, TOKEN_NAMES[EPasGrammarParserException(E).CurrentToken]])
-      else
-        raise;
+      AddError(E.LineNumber, E.LineCharIndex, E.Message);
+      Result := False;
     end;
+  else
+    FreeAndNil(FRootLexemeNode);
+    raise;
   end;
+end;
+
+procedure TPasParser.FillTokenNodes;
+var
+  Node, Child: TBaseLexemeNode;
+  StateIndex, EndIndex, ChildIndex: Integer;
+begin
+  SetLength(FTokenNodes, FParsedStatesCount);
+  // A node fills the states of its range that its children do not cover, so every state is passed once. The ranges of
+  // the children are ordered and do not overlap.
+  Node := FRootLexemeNode;
+  while Assigned(Node) do
+  begin
+    ChildIndex := 0;
+    StateIndex := Node.StatesStartIndex;
+    EndIndex := Node.StatesEndIndex;
+    while StateIndex <= EndIndex do
+    begin
+      if ChildIndex < Node.ChildCount then
+      begin
+        Child := Node.Children[ChildIndex];
+        if StateIndex >= Child.StatesStartIndex then
+        begin
+          StateIndex := Max(StateIndex, Child.StatesEndIndex + 1);
+          Inc(ChildIndex);
+          Continue;
+        end;
+      end;
+      FTokenNodes[StateIndex] := Node;
+      Inc(StateIndex);
+    end;
+    Node := Node.NextTraversal;
+  end;
+end;
+
+function TPasParser.IsCommentLine(ALineIndex: Integer): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  if FLines[ALineIndex].FirstTokenIndex < 0 then
+    Exit;
+
+  for i := FLines[ALineIndex].FirstTokenIndex to FLines[ALineIndex].LastTokenIndex do
+    if FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS + [tkCRLFComment] then
+      Result := True
+    else if not (FSourceTokens[i].CurrentToken in [tkSpace, tkCRLF]) then
+      Exit(False);
+end;
+
+function TPasParser.IsLineInsideComment(ALineIndex: Integer): Boolean;
+var
+  FirstIndex: Integer;
+begin
+  // The text of a comment is one token on every line: there is no whitespace token between the line break and it
+  FirstIndex := FLines[ALineIndex].FirstTokenIndex;
+  Result := (FirstIndex > 0) and (FSourceTokens[FirstIndex - 1].CurrentToken = tkCRLFComment);
+end;
+
+procedure TPasParser.AddError(ALineNumber, ALinePosition: Integer; const AMessage: string);
+var
+  ErrorIndex: Integer;
+begin
+  ErrorIndex := Length(FErrorOutputArray);
+  SetLength(FErrorOutputArray, ErrorIndex + 1);
+  FErrorOutputArray[ErrorIndex].LineNumber := ALineNumber;
+  FErrorOutputArray[ErrorIndex].LinePosition := ALinePosition;
+  FErrorOutputArray[ErrorIndex].ErrorSeverity := pesError;
+  FErrorOutputArray[ErrorIndex].Message := AMessage;
+end;
+
+function TPasParser.GetSourceTokenCount: Integer;
+begin
+  Result := FSourceTokensCount;
+end;
+
+function TPasParser.GetSourceTokenItem(AIndex: Integer): TPasLexerMinimalState;
+begin
+  if (AIndex < 0) or (AIndex >= FSourceTokensCount) then
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+
+  Result := FSourceTokens[AIndex];
 end;
 
 function TPasParser.GetParsedStateCount: Integer;
 begin
-  Result := Length(FParsedStates);
+  Result := FParsedStatesCount;
 end;
 
 function TPasParser.GetParsedStateItem(AIndex: Integer): TPasLexerMinimalState;
 begin
-  if (AIndex < 0) or (AIndex >= Length(FParsedStates)) then
+  if (AIndex < 0) or (AIndex >= FParsedStatesCount) then
     raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
 
   Result := FParsedStates[AIndex];
+end;
+
+function TPasParser.GetLineCount: Integer;
+begin
+  Result := Length(FLines);
+end;
+
+function TPasParser.GetLineItem(ALineNumber: Integer): TPasLineInfo;
+begin
+  if (ALineNumber < 1) or (ALineNumber > Length(FLines)) then
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [ALineNumber], Self);
+
+  Result := FLines[ALineNumber - 1];
+end;
+
+function TPasParser.GetTokenNode(AIndex: Integer): TBaseLexemeNode;
+begin
+  if (AIndex < 0) or (AIndex >= FParsedStatesCount) then
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+
+  if not Assigned(FRootLexemeNode) then
+    Exit(nil);
+  if Length(FTokenNodes) <> FParsedStatesCount then
+    FillTokenNodes;
+  Result := FTokenNodes[AIndex];
+end;
+
+procedure TPasParser.SetTabWidth(AValue: Integer);
+begin
+  if AValue < 1 then
+    raise EPasParserException.CreateFmt(EMESSAGE_INVALID_TAB_WIDTH, [AValue], Self);
+
+  FTabWidth := AValue;
 end;
 
 function TPasParser.GetErrorCount: Integer;
@@ -390,15 +683,6 @@ begin
     raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
 
   Result := FErrorOutputArray[AIndex];
-end;
-
-procedure TPasParser.SetParsedSize(ANewSize: Integer);
-begin
-  if FParsedStatesSize <> ANewSize then
-  begin
-    FParsedStatesSize := ANewSize;
-    SetLength(FParsedStates, FParsedStatesSize);
-  end;
 end;
 
 class function TPasParser.TryGetEncodingByPreamble(ABuffer: Pointer; ASize: Integer): TEncoding;
@@ -466,7 +750,7 @@ var
   WasError: Boolean;
 begin
   if not FileExists(AFileName) then
-    raise Exception.CreateFmt('File does not exists (%s)', [AFileName]);
+    raise EPasParserException.CreateFmt(EMESSAGE_FILE_DOES_NOT_EXISTS, [AFileName]);
 
   MemStream := TMemoryStream.Create;
   try
@@ -480,7 +764,9 @@ begin
 
     DataEncoding := TryGetEncodingByPreamble(MemStream);
 
-    if not Assigned(DataEncoding) then
+    if Assigned(DataEncoding) then
+      DataStartPosition := MemStream.Position
+    else
     begin
       BufferSize := Min(MAX_BUFFER_SIZE, MemStream.Size);
       SetLength(Buffer, BufferSize);
@@ -495,9 +781,7 @@ begin
         DataEncoding := TEncoding.BigEndianUnicode
       else
         DataEncoding := TEncoding.UTF8;
-    end
-    else
-      DataStartPosition := MemStream.Position;
+    end;
 
     if DataEncoding.IsSingleByte then
       SecondaryEncoding := TEncoding.UTF8
@@ -546,7 +830,8 @@ begin
       Result := TEncoding.Unicode.GetString(ConvertedBuffer);
       Exit;
     except
-      raise Exception.Create('Failed to read file');
+      on E: Exception do
+        raise EPasParserException.CreateFmt(EMESSAGE_FAILED_TO_READ_FILE, [AFileName, E.Message]);
     end;
   finally
     MemStream.Free;
@@ -563,18 +848,103 @@ begin
   Clear;
   FDataString := ADataString;
 
-  InternalParse;
-
-  Result := True;
+  Result := InternalParse;
 end;
 
 procedure TPasParser.Clear;
 begin
-  FLexer.Reset;
+  // The tree refers to the parsed states, it is freed first
+  FreeAndNil(FRootLexemeNode);
   FDataString := EmptyStr;
+  FSourceTokens := nil;
+  FSourceTokensCount := 0;
+  FParsedStates := nil;
   FParsedStatesCount := 0;
-  SetParsedSize(0);
-  SetLength(FErrorOutputArray, 0);
+  FLines := nil;
+  FTokenNodes := nil;
+  FErrorOutputArray := nil;
+end;
+
+function TPasParser.GetCommentsBetween(AFirstIndex, ALastIndex: Integer): TArray<Integer>;
+var
+  i, ResultCount: Integer;
+begin
+  AFirstIndex := Max(AFirstIndex, 0);
+  ALastIndex := Min(ALastIndex, FSourceTokensCount - 1);
+  SetLength(Result, Max(ALastIndex - AFirstIndex + 1, 0));
+  ResultCount := 0;
+  for i := AFirstIndex to ALastIndex do
+    if FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS then
+    begin
+      Result[ResultCount] := i;
+      Inc(ResultCount);
+    end;
+  SetLength(Result, ResultCount);
+end;
+
+function TPasParser.GetCommentsAbove(ANode: TBaseLexemeNode): TArray<Integer>;
+var
+  FirstState: TPasLexerMinimalState;
+  NodeLineIndex, TopLineIndex: Integer;
+begin
+  Result := nil;
+  FirstState := ANode.FirstState;
+  if not FirstState.IsFirstOnLine then
+    Exit;
+
+  // Line indexes are 0-based here
+  NodeLineIndex := Integer(FirstState.CurrentLine) - 1;
+  TopLineIndex := NodeLineIndex;
+  while (TopLineIndex > 0) and IsCommentLine(TopLineIndex - 1) do
+    Dec(TopLineIndex);
+  // The lines of a comment started after code belong to that code
+  while (TopLineIndex < NodeLineIndex) and IsLineInsideComment(TopLineIndex) do
+    Inc(TopLineIndex);
+
+  if TopLineIndex < NodeLineIndex then
+    Result := GetCommentsBetween(FLines[TopLineIndex].FirstTokenIndex, FirstState.SourceTokenIndex - 1);
+end;
+
+function TPasParser.GetTrailingComment(ANode: TBaseLexemeNode): Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  i := ANode.LastState.SourceTokenIndex + 1;
+  while (i < FSourceTokensCount) and (FSourceTokens[i].CurrentToken = tkSpace) do
+    Inc(i);
+  // The separator after a statement or a parameter belongs to the parent node
+  if (i < FSourceTokensCount) and (FSourceTokens[i].CurrentToken in [tkSemiColon, tkComma]) then
+  begin
+    Inc(i);
+    while (i < FSourceTokensCount) and (FSourceTokens[i].CurrentToken = tkSpace) do
+      Inc(i);
+  end;
+  if (i >= FSourceTokensCount) or not (FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS) then
+    Exit;
+
+  Result := i;
+  // Only whitespace and comments may follow it up to the end of the line
+  Inc(i);
+  while (i < FSourceTokensCount) and not (FSourceTokens[i].CurrentToken in [tkCRLF, tkCRLFComment]) do
+  begin
+    if not (FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS + [tkSpace]) then
+      Exit(-1);
+    Inc(i);
+  end;
+end;
+
+function TPasParser.GetRoutineHeadingComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
+var
+  NextNode: TBaseLexemeNode;
+begin
+  Result := nil;
+  if not (Assigned(ARoutine.Heading) and Assigned(ARoutine.Body)) then
+    Exit;
+
+  // The node after the heading is the first local section or the body
+  NextNode := ARoutine.Heading.NextSibling;
+  Result := GetCommentsBetween(ARoutine.Heading.LastState.SourceTokenIndex + 1, NextNode.FirstState.SourceTokenIndex - 1);
 end;
 
 { TParserParsedStateEnumerator }
