@@ -513,10 +513,6 @@ drop the condition when it saves the group; restore it then.
 
 ## 6. Git workflow
 
-- **Always ask before committing or pushing.** Before any `git commit` or
-  `git push` (including `--amend`, merge commits and pushed tags), show the
-  user the repository, branch, files to be committed and the commit message,
-  and wait for an explicit "yes" in chat. One approval covers one commit only.
 - Do not stage (`git add`) files the user has not asked to commit.
 - Never commit build outputs (`Exe\`, `DCU\`) or agent docs (`AGENTS.md`,
   `CLAUDE.md`) unless the user explicitly asks for it.
