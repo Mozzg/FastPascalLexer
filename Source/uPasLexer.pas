@@ -67,6 +67,9 @@ type
     DirectiveLineBreakCount: Cardinal;
     // Start of the line after the last line break inside the current compiler directive token
     DirectiveLineStartPos: Cardinal;
+    // Kind of the name of the last compiler directive from the keyword table: tkIfDefDirective for {$IFDEF X}, tkElse
+    // for {$ELSE}, tkIdentifier for {$R+}. Valid while CurrentToken is tkCompilerDirective, the other tokens keep it.
+    DirectiveToken: TTokenKind;
     // Branches of the open conditional directives: every {$IF...} level starts with an idsIf entry, followed by an
     // idsElseIf or idsElse entry for every {$ELSEIF} or {$ELSE} branch met so far
     IfDirectiveStateArray: TArray<TIfDirectiveState>;
@@ -197,6 +200,7 @@ begin
   CommentState := csNo;
   CurrentToken := tkUnknown;
   LastSignificantToken := tkUnknown;
+  DirectiveToken := tkUnknown;
 end;
 
 procedure TPasLexerState.CopyFrom(const ASource: TPasLexerState);
@@ -745,6 +749,7 @@ begin
     FLexerState.IsCompilerDirective := True;
     CompilerToken := GetIdentifierKindWithTree;
     FLexerState.IsCompilerDirective := False;
+    FLexerState.DirectiveToken := CompilerToken;
 
     case CompilerToken of
       tkIfDefDirective, tkIfNDefDirective, tkIf, tkIfOptDirective:

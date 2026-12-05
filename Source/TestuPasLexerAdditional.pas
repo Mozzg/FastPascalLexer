@@ -95,6 +95,8 @@ type
     procedure TestStarParenDirectiveLineBreak;
     // Conditional directive recognition inside the curly braces
     procedure TestDirectiveKeywordEdgeCases;
+    // DirectiveToken of a compiler directive is the kind of its name from the keyword table
+    procedure TestDirectiveToken;
     // The state array must contain an idsIf entry to restore the counters from
     procedure TestDirectiveErrorCountersNotFoundOnRestore;
     // '{$' ends only at '}' and '(*$' only at '*)', quotes inside the directive do not matter
@@ -962,6 +964,44 @@ begin
   // The dollar sign must follow the opening brace directly
   CheckTokensEqual([tkCurlyComment], GetTokens('{ $IFDEF A}'),
       'Space after the opening brace makes it a comment');
+end;
+
+procedure TestTPasLexerAdditional.TestDirectiveToken;
+const
+  EXPECTED: array[0..12] of TTokenKind = (
+    tkIfDefDirective,
+    tkIfNDefDirective,
+    tkIf,
+    tkIfOptDirective,
+    tkElseIfDirective,
+    tkElse,
+    tkEndIfDirective,
+    tkIfEndDirective,
+    tkEndIfDirective,
+    tkEndIfDirective,
+    tkIdentifier,
+    tkIdentifier,
+    tkInline
+  );
+var
+  S: string;
+  i: Integer;
+begin
+  // Every conditional directive in both bracket kinds and in lowercase, then directives that are not conditional:
+  // a name that is not a keyword gives tkIdentifier, a keyword gives its own kind
+  S := '{$IFDEF A}{$IFNDEF B}{$IF C}(*$IFOPT R+*){$ELSEIF D}{$else}(*$ENDIF*){$IFEND}{$ENDIF}x{$ENDIF}'
+      + '{$R+}{$DEFINE E}{$INLINE ON}';
+  FPasLexer.SetData(S);
+  i := 0;
+  repeat
+    if FPasLexer.TokenID = tkCompilerDirective then
+    begin
+      CheckTrue(i <= High(EXPECTED), 'More directives than expected');
+      CheckTokenEquals(EXPECTED[i], FPasLexer.LexerState.DirectiveToken, Format('Directive %d', [i]));
+      Inc(i);
+    end;
+  until not FPasLexer.NextToken;
+  CheckEquals(Length(EXPECTED), i, 'Count of the directives');
 end;
 
 procedure TestTPasLexerAdditional.TestDirectiveErrorCountersNotFoundOnRestore;
