@@ -17,8 +17,8 @@ procedure GetProjectSourceFiles(const AProject: IOTAProject; AFileNames: TString
 function FindSourceEditor(const AFileName: string): IOTASourceEditor;
 // Text of the editor buffer, also the changes that are not saved yet
 function ReadEditorSource(const ASourceEditor: IOTASourceEditor): string;
-// Text of the module that the compiler sees: the editor buffer when the file is open in the IDE, otherwise the file
-function ReadModuleSource(const AFileName: string): string;
+// Text of the unit that the compiler sees: the editor buffer when the file is open in the IDE, otherwise the file
+function ReadUnitSource(const AFileName: string): string;
 // Adds AIssue to the Build tab like a compiler message: "[CodeStyle Warning] uMain.pas(12): CS1001 ..."
 procedure AddIssueMessage(const AMessageServices: IOTAMessageServices; const AFileName: string;
     const AIssue: TCodeStyleIssue);
@@ -49,7 +49,7 @@ var
   end;
 
 begin
-  // The main source (.dpr, .dpk) is one of the files of the project module, the units are its modules
+  // The main source (.dpr, .dpk) is a file of the project itself (GetModuleFileEditor), the other units are listed by GetModule
   for i := 0 to AProject.GetModuleFileCount - 1 do
     AddFileName(AProject.GetModuleFileEditor(i).FileName);
   for i := 0 to AProject.GetModuleCount - 1 do
@@ -101,7 +101,7 @@ begin
     Delete(Result, 1, 1);
 end;
 
-function ReadModuleSource(const AFileName: string): string;
+function ReadUnitSource(const AFileName: string): string;
 var
   SourceEditor: IOTASourceEditor;
 begin

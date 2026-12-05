@@ -96,7 +96,7 @@ begin
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
           CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at begining of Interface section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
-          CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at begining of Interface section, '
+          CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at begining of Interface section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
         end;
       end;
@@ -109,7 +109,7 @@ begin
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
           CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at begining of Implementation section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
-          CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at begining of Implementation section, '
+          CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at begining of Implementation section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
         end;
       end;
@@ -120,7 +120,7 @@ begin
   CheckTrue(WasImplementation, 'Parser did not parse to Implementation section');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'RoundCount is not 0 at end of file');
   CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at end of file');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at end of file');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at end of file');
 end;
 
 procedure TestTPasLexer.TestCounters2;
@@ -150,7 +150,7 @@ begin
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
           CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at begining of Interface section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
-          CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at begining of Interface section, '
+          CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at begining of Interface section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
         end;
       end;
@@ -163,7 +163,7 @@ begin
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
           CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at begining of Implementation section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
-          CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at begining of Implementation section, '
+          CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at begining of Implementation section, '
               + 'Line=' + IntToStr(FPasLexer.LexerState.CurrentLine));
         end;
       end;
@@ -174,7 +174,7 @@ begin
   CheckTrue(WasImplementation, 'Parser did not parse to Implementation section');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'RoundCount is not 0 at end of file');
   CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'SquareCount is not 0 at end of file');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IfDirectiveCount is not 0 at end of file');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ConditionalDirectiveBlockCount is not 0 at end of file');
 end;
 
 initialization

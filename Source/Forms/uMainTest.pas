@@ -155,7 +155,7 @@ end;
 // line, also when it is empty; a line with a compiler directive is a code line.
 function GetSourceLineKind(AParser: TPasParser; ALineNumber: Integer): TSourceLineKind;
 const
-  COMMENT_LINE_TOKENS = [tkCurlyComment, tkSingleLineComment, tkStarParenComment, tkCRLFComment];
+  COMMENT_LINE_TOKENS = [tkCurlyComment, tkSingleLineComment, tkStarParenComment, tkCommentLineBreak];
 var
   Line: TPasLineInfo;
   Token: TPasLexerMinimalState;
@@ -176,7 +176,7 @@ begin
       Break;
     if Token.CurrentToken in COMMENT_LINE_TOKENS then
       Result := slkComment
-    else if not (Token.CurrentToken in [tkSpace, tkCRLF]) then
+    else if not (Token.CurrentToken in [tkSpace, tkLineBreak]) then
       Exit(slkCode);
     Inc(i);
   end;
@@ -246,9 +246,9 @@ begin
   StartLine := Integer(ARoutine.FirstState.CurrentLine);
   BlankCount := CountBlankLinesBefore(AParser, StartLine);
   if BlankCount < REQUIRED_BLANK_LINES then
-    AErrors.Add(Format(ERROR_MISSING_BEFORE, [StartLine, ARoutine.Heading.Name]))
+    AErrors.Add(Format(ERROR_MISSING_BEFORE, [StartLine, ARoutine.Header.Name]))
   else if BlankCount > REQUIRED_BLANK_LINES then
-    AErrors.Add(Format(ERROR_TOO_MANY_BEFORE, [StartLine, BlankCount, ARoutine.Heading.Name]));
+    AErrors.Add(Format(ERROR_TOO_MANY_BEFORE, [StartLine, BlankCount, ARoutine.Header.Name]));
 
   if Assigned(ANextRoutine) and AreRoutinesAdjacent(AParser, ARoutine, ANextRoutine) then
     Exit;
@@ -257,9 +257,9 @@ begin
   EndLine := Integer(ARoutine.Body.LastState.CurrentLine);
   BlankCount := CountBlankLinesAfter(AParser, Integer(ARoutine.LastState.CurrentLine));
   if BlankCount < REQUIRED_BLANK_LINES then
-    AErrors.Add(Format(ERROR_MISSING_AFTER, [EndLine, ARoutine.Heading.Name]))
+    AErrors.Add(Format(ERROR_MISSING_AFTER, [EndLine, ARoutine.Header.Name]))
   else if BlankCount > REQUIRED_BLANK_LINES then
-    AErrors.Add(Format(ERROR_TOO_MANY_AFTER, [EndLine, BlankCount, ARoutine.Heading.Name]));
+    AErrors.Add(Format(ERROR_TOO_MANY_AFTER, [EndLine, BlankCount, ARoutine.Header.Name]));
 end;
 
 // Adds to AErrors the blank line errors of the routines of the implementation section of the parsed unit. Nested
@@ -327,17 +327,17 @@ begin
             DirectiveState := '[' + DirectiveState + ']';
 
             Log(TOKEN_NAMES[Lexer.TokenID]
-                + '(' + IfThen(Lexer.TokenID in [tkCRLF, tkCRLFComment], '', CurrentToken)
+                + '(' + IfThen(Lexer.TokenID in [tkLineBreak, tkCommentLineBreak], '', CurrentToken)
                 + ')' (*+ '  BeginEnd=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount)*) + '  LineNo=' + IntToStr(Lexer.LexerState.CurrentLine)
-                + '  IfDirCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount)
+                + '  IfDirCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount)
                 + '  IfDifValues=' + DirectiveState
                 //+ '  BlockState=' + Lexer.LexerState.GetCurrentBlockTypeState
                 );
             {Log(TOKEN_NAMES[Lexer.TokenID]);
-            Log(IfThen(Lexer.TokenID in [tkCRLF, tkCRLFComment], '', CurrentToken));
+            Log(IfThen(Lexer.TokenID in [tkLineBreak, tkCommentLineBreak], '', CurrentToken));
             Log('BeginEnd=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount));
             Log('LineNo=' + IntToStr(Lexer.LexerState.CurrentLine));
-            Log('IfDirCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount)); }
+            Log('IfDirCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount)); }
             Application.ProcessMessages;
 
             //if Lexer.TokenID = tkImplementation then Break;
@@ -362,7 +362,7 @@ begin
       //Log('BeginEndCount=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount));
       Log('RoundCount=' + IntToStr(Lexer.LexerState.Counters.RoundCount));
       Log('SquareCount=' + IntToStr(Lexer.LexerState.Counters.SquareCount));
-      Log('IfDirectiveCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount));
+      Log('ConditionalDirectiveBlockCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount));
     finally
       HRTimer.Free;
     end;
@@ -530,17 +530,17 @@ begin
               DirectiveState := '[' + DirectiveState + ']';
 
               Log(TOKEN_NAMES[Lexer.TokenID]
-                  + '(' + IfThen(Lexer.TokenID in [tkCRLF, tkCRLFComment], '', CurrentToken)
+                  + '(' + IfThen(Lexer.TokenID in [tkLineBreak, tkCommentLineBreak], '', CurrentToken)
                   + ')' (*+ '  BeginEnd=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount)*) + '  LineNo=' + IntToStr(Lexer.LexerState.CurrentLine)
-                  + '  IfDirCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount)
+                  + '  IfDirCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount)
                   + '  IfDifValues=' + DirectiveState
                   //+ '  BlockState=' + Lexer.LexerState.GetCurrentBlockTypeState
                   );
               {Log(TOKEN_NAMES[Lexer.TokenID]);
-              Log(IfThen(Lexer.TokenID in [tkCRLF, tkCRLFComment], '', CurrentToken));
+              Log(IfThen(Lexer.TokenID in [tkLineBreak, tkCommentLineBreak], '', CurrentToken));
               Log('BeginEnd=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount));
               Log('LineNo=' + IntToStr(Lexer.LexerState.CurrentLine));
-              Log('IfDirCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount)); }
+              Log('IfDirCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount)); }
               Application.ProcessMessages;
 
               //if Lexer.TokenID = tkImplementation then Break;
@@ -565,7 +565,7 @@ begin
         //Log('BeginEndCount=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount));
         Log('RoundCount=' + IntToStr(Lexer.LexerState.Counters.RoundCount));
         Log('SquareCount=' + IntToStr(Lexer.LexerState.Counters.SquareCount));
-        Log('IfDirectiveCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount));
+        Log('ConditionalDirectiveBlockCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount));
       finally
         HRTimer.Free;
       end;
@@ -630,7 +630,7 @@ begin
         ElapsedAverage := ElapsedAverage + (Elapsed div TokenCount);
 
         if {(Lexer.LexerState.Counters.BeginEndCount <> 0) or }(Lexer.LexerState.Counters.RoundCount <> 0)
-            or (Lexer.LexerState.Counters.SquareCount <> 0) or (Lexer.LexerState.Counters.IfDirectiveCount <> 0)
+            or (Lexer.LexerState.Counters.SquareCount <> 0) or (Lexer.LexerState.Counters.ConditionalDirectiveBlockCount <> 0)
             or (ParseError <> '')
         then
         begin
@@ -644,7 +644,7 @@ begin
           //Log('BeginEndCount=' + IntToStr(Lexer.LexerState.Counters.BeginEndCount));
           Log('RoundCount=' + IntToStr(Lexer.LexerState.Counters.RoundCount));
           Log('SquareCount=' + IntToStr(Lexer.LexerState.Counters.SquareCount));
-          Log('IfDirectiveCount=' + IntToStr(Lexer.LexerState.Counters.IfDirectiveCount));
+          Log('ConditionalDirectiveBlockCount=' + IntToStr(Lexer.LexerState.Counters.ConditionalDirectiveBlockCount));
           Inc(FoundCount);
         end;
 
@@ -780,7 +780,7 @@ begin
       FirstRec.LastSignificantTokenPos := Random(1000);
       FirstRec.Counters.RoundCount := Random(100);
       FirstRec.Counters.SquareCount := Random(100);
-      FirstRec.Counters.IfDirectiveCount := Random(10);
+      FirstRec.Counters.ConditionalDirectiveBlockCount := Random(10);
       FirstRec.CurrentToken := tkUnknown;
       FirstRec.LastSignificantToken := tkUnknown;
       FirstRec.CommentState := csNo;
@@ -833,7 +833,7 @@ begin
       FirstRec.LastSignificantTokenPos := Random(1000);
       FirstRec.Counters.RoundCount := Random(100);
       FirstRec.Counters.SquareCount := Random(100);
-      FirstRec.Counters.IfDirectiveCount := Random(10);
+      FirstRec.Counters.ConditionalDirectiveBlockCount := Random(10);
       FirstRec.CurrentToken := tkUnknown;
       FirstRec.LastSignificantToken := tkUnknown;
       FirstRec.CommentState := csNo;
@@ -904,7 +904,7 @@ begin
 
       for CurState in Parser.ParsedStateEnum do
         Log(TOKEN_NAMES[CurState.CurrentToken]
-            + '(' + IfThen(CurState.CurrentToken in [tkCRLF, tkCRLFComment], '', CurState.TokenString)
+            + '(' + IfThen(CurState.CurrentToken in [tkLineBreak, tkCommentLineBreak], '', CurState.TokenString)
             + ')'
             + '  LineNo=' + IntToStr(CurState.CurrentLine)
             );

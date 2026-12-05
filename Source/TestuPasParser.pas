@@ -1,7 +1,7 @@
 ﻿unit TestuPasParser;
 
 {
-  Tests for TPasParser and the lexeme tree of uPasParserGrammar: modules, declarations, types, statements and
+  Tests for TPasParser and the lexeme tree of uPasParserGrammar: units, declarations, types, statements and
   expressions of the Delphi language, syntax errors and the layout data used by code style checks.
 }
 
@@ -72,11 +72,12 @@ type
     procedure TestDirectivesAsIdentifiers;
     // Only the first branch of a conditional directive is parsed, the directives are not parsed states
     procedure TestConditionalBranches;
-    // Conditional level, directive kind, parsed branch and parsed state index of the source tokens
+    // Conditional directive level, compiler directive kind, parsed branch and parsed state index of the source tokens
     procedure TestConditionalContext;
     procedure TestLayout;
     // Lines and columns are counted from the text also after a directive that spans several lines
     procedure TestLayoutAfterMultiLineDirective;
+    procedure TestBlankLinesInsideCommentsAndDirectives;
     // Visual columns and indentation with the tabs expanded to the tab width
     procedure TestVisualColumns;
     // First and last source token of every line
@@ -84,12 +85,12 @@ type
     procedure TestOwnTokens;
     // Node of every parsed state: the owner of a significant token, the innermost node around whitespace and comments
     procedure TestTokenNodes;
-    // Comments above a node, at the end of its line and between a routine heading and its body
+    // Comments above a node, at the end of its line and between a routine header and its body
     procedure TestNodeComments;
     procedure TestTreeInvariants;
     procedure TestSyntaxErrors;
-    // The compiler ignores the text after "end." of the module
-    procedure TestTextAfterModuleEnd;
+    // The compiler ignores the text after "end." of the unit
+    procedure TestTextAfterUnitEnd;
     procedure TestParseAgain;
   end;
 
@@ -220,8 +221,8 @@ begin
       Fail('Node overlaps the previous sibling: ' + Child.GetLexemeLog);
     if Child.StatesEndIndex > ANode.StatesEndIndex then
       Fail('Node is outside of its parent: ' + Child.GetLexemeLog);
-    if (Child.FirstState.CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS)
-        or (Child.LastState.CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS)
+    if (Child.FirstState.CurrentToken in INSIGNIFICANT_TOKENS)
+        or (Child.LastState.CurrentToken in INSIGNIFICANT_TOKENS)
     then
       Fail('Node does not start or end with a significant token: ' + Child.GetLexemeLog);
     if (i > 0) and (Child.PrevSibling <> ANode.Children[i - 1]) then
@@ -258,8 +259,8 @@ begin
   CheckParsedFile(GetTestDataFileName('EmptyUnit.pas'));
   CheckEquals(1, FParser.RootLexeme.ChildCount, 'Root children');
   UnitNode := FParser.RootLexeme.FirstChild;
-  CheckNodeType(ltUnit, UnitNode, 'Module');
-  CheckEquals('EmptyUnit', TUnitLexemeNode(UnitNode).ModuleName, 'Unit name');
+  CheckNodeType(ltPasUnit, UnitNode, 'Unit');
+  CheckEquals('EmptyUnit', TPasUnitLexemeNode(UnitNode).Name, 'Unit name');
   CheckEquals(5, UnitNode.ChildCount, 'Unit name and sections');
   CheckNodeType(ltIdentifier, UnitNode.Children[0], 'Unit name');
   CheckNodeType(ltInterface, UnitNode.Children[1], 'Interface section');
@@ -339,7 +340,7 @@ begin
         Inc(FileCount);
       end;
     end;
-  CheckTrue(FileCount >= 30, 'Count of the parsed source files: ' + IntToStr(FileCount));
+  CheckTrue(FileCount >= 30, 'Count of the parsed units: ' + IntToStr(FileCount));
 end;
 
 procedure TestTPasParser.TestProgramLibraryPackage;
@@ -356,9 +357,9 @@ begin
       + 'end.', 'Program');
   CheckNodeType(ltProgram, FParser.RootLexeme.FirstChild, 'Program');
   UsesItem := TUsesItemLexemeNode(FindNode(ltUsesItem, 1));
-  CheckEquals('uMain', UsesItem.ModuleName, 'Used unit');
+  CheckEquals('uMain', UsesItem.Name, 'Used unit');
   CheckEquals('''uMain.pas''', UsesItem.FileName, 'File of the used unit');
-  CheckEquals('System.SysUtils', TUsesItemLexemeNode(FindNode(ltUsesItem)).ModuleName, 'Qualified unit name');
+  CheckEquals('System.SysUtils', TUsesItemLexemeNode(FindNode(ltUsesItem)).Name, 'Qualified unit name');
   CheckTrue(TBeginEndBlockLexemeNode(FindNode(ltBeginEnd)).IsMainBlock, 'Main block');
 
   CheckParsed('library Test;' + sLineBreak
@@ -426,12 +427,12 @@ begin
   CheckEquals(3, CountNodes(ltVarDeclaration), 'Variable declarations');
   CheckEquals(1, CountNodes(ltThreadVarSection), 'Threadvar sections');
   CheckEquals(1, CountNodes(ltLabelSection), 'Label sections');
-  CheckEquals(4, CountNodes(ltRoutineHeading), 'Routine headings');
+  CheckEquals(4, CountNodes(ltRoutineHeader), 'Routine headers');
   CheckEquals(2, CountNodes(ltRoutine), 'Routines');
   CheckEquals(1, CountNodes(ltArrayConstant), 'Array constants');
   CheckEquals(1, CountNodes(ltInitialization), 'Initialization sections');
   CheckEquals(1, CountNodes(ltFinalization), 'Finalization sections');
-  CheckNodeType(ltRoutineHeading, FindNode(ltInterface).Children[7], 'Routine heading in the interface section');
+  CheckNodeType(ltRoutineHeader, FindNode(ltInterface).Children[7], 'Routine header in the interface section');
 
   // Old style initialization: begin ... end.
   CheckParsed(MakeUnit('', 'begin' + sLineBreak + '  Run;'), 'Initialization with begin');
@@ -620,10 +621,10 @@ begin
   CheckEquals(4, CountNodes(ltFieldDeclaration), 'Fields');
   CheckEquals(2, CountNodes(ltVarSection), 'Field sections');
   CheckTrue(TVarSectionLexemeNode(FindNode(ltVarSection, 0)).IsClassVar, 'Class var section');
-  CheckEquals(7, CountNodes(ltRoutineHeading), 'Methods');
-  CheckTrue(TRoutineHeadingLexemeNode(FindNode(ltRoutineHeading, 1)).IsMethodResolution, 'Method resolution clause');
-  CheckEquals('IFoo.Run', TRoutineHeadingLexemeNode(FindNode(ltRoutineHeading, 1)).Name, 'Resolved method');
-  CheckTrue(TRoutineHeadingLexemeNode(FindNode(ltRoutineHeading, 6)).IsClassMethod, 'Class method');
+  CheckEquals(7, CountNodes(ltRoutineHeader), 'Methods');
+  CheckTrue(TRoutineHeaderLexemeNode(FindNode(ltRoutineHeader, 1)).IsMethodResolution, 'Method resolution clause');
+  CheckEquals('IFoo.Run', TRoutineHeaderLexemeNode(FindNode(ltRoutineHeader, 1)).Name, 'Resolved method');
+  CheckTrue(TRoutineHeaderLexemeNode(FindNode(ltRoutineHeader, 6)).IsClassMethod, 'Class method');
   CheckEquals(7, CountNodes(ltRoutineDirective), 'Method directives');
   CheckEquals(5, CountNodes(ltProperty), 'Properties');
   CheckTrue(TPropertyLexemeNode(FindNode(ltProperty, 0)).IsDefault, 'Default property');
@@ -648,11 +649,11 @@ begin
       + 'begin' + sLineBreak
       + '  Result.FX := ALeft.FX + ARight.FX;' + sLineBreak
       + 'end;'), 'Record operators');
-  CheckEquals(4, CountNodes(ltRoutineHeading), 'Methods and operators');
-  CheckEquals(TOKEN_NAMES[tkOperator], TOKEN_NAMES[TRoutineHeadingLexemeNode(FindNode(ltRoutineHeading, 2)).RoutineKind],
+  CheckEquals(4, CountNodes(ltRoutineHeader), 'Methods and operators');
+  CheckEquals(TOKEN_NAMES[tkOperator], TOKEN_NAMES[TRoutineHeaderLexemeNode(FindNode(ltRoutineHeader, 2)).RoutineKind],
       'Operator');
-  CheckEquals('In', TRoutineHeadingLexemeNode(FindNode(ltRoutineHeading, 2)).Name, 'Operator named by a keyword');
-  CheckEquals('TPoint2.Add', TRoutineLexemeNode(FindNode(ltRoutine)).Heading.Name, 'Implemented operator');
+  CheckEquals('In', TRoutineHeaderLexemeNode(FindNode(ltRoutineHeader, 2)).Name, 'Operator named by a keyword');
+  CheckEquals('TPoint2.Add', TRoutineLexemeNode(FindNode(ltRoutine)).Header.Name, 'Implemented operator');
 end;
 
 procedure TestTPasParser.TestAttributes;
@@ -714,10 +715,10 @@ begin
   CheckEquals(8, CountNodes(ltRoutine), 'Routines');
 
   Routine := TRoutineLexemeNode(FindNode(ltRoutine, 0));
-  CheckTrue(Routine.Heading.IsForward, 'Forward routine');
+  CheckTrue(Routine.Header.IsForward, 'Forward routine');
   CheckNull(Routine.Body, 'Body of a forward routine');
   Routine := TRoutineLexemeNode(FindNode(ltRoutine, 1));
-  CheckTrue(Routine.Heading.IsExternal, 'External routine');
+  CheckTrue(Routine.Header.IsExternal, 'External routine');
   CheckNull(Routine.Body, 'Body of an external routine');
 
   Routine := TRoutineLexemeNode(FindNode(ltRoutine, 2));
@@ -733,10 +734,10 @@ begin
       'Parameter without a modifier');
   CheckEquals(3, FindNode(ltParameter, 3).ChildCount, 'Parameter with a default value');
 
-  CheckEquals('TFoo.Bar', TRoutineLexemeNode(FindNode(ltRoutine, 4)).Heading.Name, 'Generic method');
+  CheckEquals('TFoo.Bar', TRoutineLexemeNode(FindNode(ltRoutine, 4)).Header.Name, 'Generic method');
   CheckEquals(2, CountNodes(ltGenericParameters), 'Generic parameters');
-  CheckEquals('TFoo.TInner.Run', TRoutineLexemeNode(FindNode(ltRoutine, 5)).Heading.Name, 'Method of a nested type');
-  CheckTrue(TRoutineLexemeNode(FindNode(ltRoutine, 5)).Heading.IsClassMethod, 'Class method');
+  CheckEquals('TFoo.TInner.Run', TRoutineLexemeNode(FindNode(ltRoutine, 5)).Header.Name, 'Method of a nested type');
+  CheckTrue(TRoutineLexemeNode(FindNode(ltRoutine, 5)).Header.IsClassMethod, 'Class method');
   CheckNodeType(ltAsmStatement, TRoutineLexemeNode(FindNode(ltRoutine, 6)).Body, 'Assembler body');
   CheckTrue(TArrayTypeLexemeNode(FindNode(ltArrayType)).IsArrayOfConst, 'Array of const');
 end;
@@ -1005,7 +1006,7 @@ begin
       + '  Text := 1.ToString + 1_000.ToString(10);'), 'Literals');
   Literal := TLiteralLexemeNode(FindNode(ltAssignment).Children[1]);
   CheckNodeType(ltLiteral, Literal, 'Character string');
-  CheckEquals(TOKEN_NAMES[tkAsciiChar], TOKEN_NAMES[Literal.LiteralToken], 'First part of the character string');
+  CheckEquals(TOKEN_NAMES[tkCharCode], TOKEN_NAMES[Literal.LiteralToken], 'First part of the character string');
   CheckEquals(4, Literal.StatesCount, 'Parts of the character string');
   CheckEquals(2, FindNode(ltLiteral, 3).StatesCount, 'Number escaped with &');
   CheckEquals(TOKEN_NAMES[tkInteger], TOKEN_NAMES[TLiteralLexemeNode(FindNode(ltLiteral, 4)).LiteralToken],
@@ -1085,31 +1086,31 @@ procedure TestTPasParser.TestConditionalContext;
 type
   TExpectedContext = record
     Text: string;
-    IfDepth: Integer;
-    DirectiveKind: TCompilerDirectiveKind;
+    ConditionalDirectiveLevel: Integer;
+    CompilerDirectiveKind: TCompilerDirectiveKind;
     IsInParsedBranch: Boolean;
   end;
 const
   EXPECTED_CONTEXTS: array[0..18] of TExpectedContext = (
-    (Text: 'begin'; IfDepth: 0; DirectiveKind: cdkNone; IsInParsedBranch: True),
-    (Text: '{$IFDEF FIRST}'; IfDepth: 1; DirectiveKind: cdkIf; IsInParsedBranch: True),
-    (Text: 'Value'; IfDepth: 1; DirectiveKind: cdkNone; IsInParsedBranch: True),
-    (Text: '{$IF X > 1}'; IfDepth: 2; DirectiveKind: cdkIf; IsInParsedBranch: True),
-    (Text: 'Run'; IfDepth: 2; DirectiveKind: cdkNone; IsInParsedBranch: True),
-    (Text: '{$ELSEIF Y}'; IfDepth: 2; DirectiveKind: cdkElseIf; IsInParsedBranch: True),
-    (Text: 'Walk'; IfDepth: 2; DirectiveKind: cdkNone; IsInParsedBranch: False),
-    (Text: '{$else}'; IfDepth: 2; DirectiveKind: cdkElse; IsInParsedBranch: True),
-    (Text: 'Stop'; IfDepth: 2; DirectiveKind: cdkNone; IsInParsedBranch: False),
-    (Text: '{$IFEND}'; IfDepth: 2; DirectiveKind: cdkEndIf; IsInParsedBranch: True),
-    (Text: '{$ELSE}'; IfDepth: 1; DirectiveKind: cdkElse; IsInParsedBranch: True),
-    (Text: 'Other'; IfDepth: 1; DirectiveKind: cdkNone; IsInParsedBranch: False),
-    (Text: '{$IFNDEF SECOND}'; IfDepth: 2; DirectiveKind: cdkIf; IsInParsedBranch: False),
-    (Text: 'Halt'; IfDepth: 2; DirectiveKind: cdkNone; IsInParsedBranch: False),
-    (Text: '{$ENDIF SECOND}'; IfDepth: 2; DirectiveKind: cdkEndIf; IsInParsedBranch: False),
-    (Text: '{$ENDIF}'; IfDepth: 1; DirectiveKind: cdkEndIf; IsInParsedBranch: True),
-    (Text: '{$R+}'; IfDepth: 0; DirectiveKind: cdkOther; IsInParsedBranch: True),
-    (Text: 'Done'; IfDepth: 0; DirectiveKind: cdkNone; IsInParsedBranch: True),
-    (Text: '// last'; IfDepth: 0; DirectiveKind: cdkNone; IsInParsedBranch: True)
+    (Text: 'begin'; ConditionalDirectiveLevel: 0; CompilerDirectiveKind: cdkNone; IsInParsedBranch: True),
+    (Text: '{$IFDEF FIRST}'; ConditionalDirectiveLevel: 1; CompilerDirectiveKind: cdkIf; IsInParsedBranch: True),
+    (Text: 'Value'; ConditionalDirectiveLevel: 1; CompilerDirectiveKind: cdkNone; IsInParsedBranch: True),
+    (Text: '{$IF X > 1}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkIf; IsInParsedBranch: True),
+    (Text: 'Run'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkNone; IsInParsedBranch: True),
+    (Text: '{$ELSEIF Y}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkElseIf; IsInParsedBranch: True),
+    (Text: 'Walk'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkNone; IsInParsedBranch: False),
+    (Text: '{$else}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkElse; IsInParsedBranch: True),
+    (Text: 'Stop'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkNone; IsInParsedBranch: False),
+    (Text: '{$IFEND}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkEndIf; IsInParsedBranch: True),
+    (Text: '{$ELSE}'; ConditionalDirectiveLevel: 1; CompilerDirectiveKind: cdkElse; IsInParsedBranch: True),
+    (Text: 'Other'; ConditionalDirectiveLevel: 1; CompilerDirectiveKind: cdkNone; IsInParsedBranch: False),
+    (Text: '{$IFNDEF SECOND}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkIf; IsInParsedBranch: False),
+    (Text: 'Halt'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkNone; IsInParsedBranch: False),
+    (Text: '{$ENDIF SECOND}'; ConditionalDirectiveLevel: 2; CompilerDirectiveKind: cdkEndIf; IsInParsedBranch: False),
+    (Text: '{$ENDIF}'; ConditionalDirectiveLevel: 1; CompilerDirectiveKind: cdkEndIf; IsInParsedBranch: True),
+    (Text: '{$R+}'; ConditionalDirectiveLevel: 0; CompilerDirectiveKind: cdkOther; IsInParsedBranch: True),
+    (Text: 'Done'; ConditionalDirectiveLevel: 0; CompilerDirectiveKind: cdkNone; IsInParsedBranch: True),
+    (Text: '// last'; ConditionalDirectiveLevel: 0; CompilerDirectiveKind: cdkNone; IsInParsedBranch: True)
   );
 var
   Expected: TExpectedContext;
@@ -1140,10 +1141,10 @@ begin
     Index := FindSourceTokenIndex(Expected.Text);
     CheckTrue(Index >= 0, Expected.Text + ': source token');
     Token := FParser.SourceTokenItem[Index];
-    CheckEquals(Expected.IfDepth, Token.IfDepth, Expected.Text + ': conditional level');
-    CheckEquals(Ord(Expected.DirectiveKind), Ord(Token.DirectiveKind), Expected.Text + ': directive kind');
+    CheckEquals(Expected.ConditionalDirectiveLevel, Token.ConditionalDirectiveLevel, Expected.Text + ': conditional directive level');
+    CheckEquals(Ord(Expected.CompilerDirectiveKind), Ord(Token.CompilerDirectiveKind), Expected.Text + ': directive kind');
     CheckEquals(Expected.IsInParsedBranch, Token.IsInParsedBranch, Expected.Text + ': in the parsed branch');
-    if Expected.IsInParsedBranch and (Expected.DirectiveKind = cdkNone) then
+    if Expected.IsInParsedBranch and (Expected.CompilerDirectiveKind = cdkNone) then
     begin
       CheckTrue(Token.ParsedStateIndex >= 0, Expected.Text + ': parsed state index');
       CheckEquals(Expected.Text, FParser.ParsedStateItem[Token.ParsedStateIndex].TokenString,
@@ -1244,6 +1245,32 @@ begin
   CheckEquals(-1, FParser.LineItem[3].FirstTokenIndex, 'Line inside the directive has no tokens');
 end;
 
+procedure TestTPasParser.TestBlankLinesInsideCommentsAndDirectives;
+begin
+  CheckParsed('unit Blank;' + sLineBreak
+      + '{ Comment' + sLineBreak
+      + sLineBreak
+      + '   ' + sLineBreak
+      + '}' + sLineBreak
+      + '(* Comment' + sLineBreak
+      + sLineBreak
+      + '*)' + sLineBreak
+      + '{$DEFINE A' + sLineBreak
+      + '  ' + sLineBreak
+      + '}' + sLineBreak
+      + sLineBreak
+      + '  ' + sLineBreak
+      + 'interface' + sLineBreak
+      + 'implementation' + sLineBreak
+      + 'end.', 'Blank lines inside comments and directives');
+  CheckFalse(FParser.LineItem[3].IsBlank, 'Comment line without characters inside a { } comment');
+  CheckFalse(FParser.LineItem[4].IsBlank, 'Comment line of spaces inside a { } comment');
+  CheckFalse(FParser.LineItem[7].IsBlank, 'Comment line without characters inside a (* *) comment');
+  CheckFalse(FParser.LineItem[10].IsBlank, 'Line of spaces inside a multi-line directive');
+  CheckTrue(FParser.LineItem[12].IsBlank, 'Blank line without characters after the directive');
+  CheckTrue(FParser.LineItem[13].IsBlank, 'Blank line of spaces after the directive');
+end;
+
 procedure TestTPasParser.TestVisualColumns;
 var
   Source: string;
@@ -1319,7 +1346,7 @@ begin
 
   Line := FParser.LineItem[1];
   CheckEquals(0, Line.FirstTokenIndex, 'First token of line 1');
-  CheckEquals(TOKEN_NAMES[tkCRLF], TOKEN_NAMES[FParser.SourceTokenItem[Line.LastTokenIndex].CurrentToken],
+  CheckEquals(TOKEN_NAMES[tkLineBreak], TOKEN_NAMES[FParser.SourceTokenItem[Line.LastTokenIndex].CurrentToken],
       'The line break is the last token of line 1');
   CheckEquals(';', FParser.SourceTokenItem[Line.LastTokenIndex - 1].TokenString, 'Token before the line break');
   CheckEquals(-1, FParser.LineItem[3].LastTokenIndex, 'Line inside the directive has no tokens');
@@ -1408,7 +1435,7 @@ begin
     Node := FParser.TokenNode[i];
     CheckNotNull(Node, Format('Node of state %d', [i]));
     CheckTrue((i >= Node.StatesStartIndex) and (i <= Node.StatesEndIndex), Format('State %d is in its node', [i]));
-    if FParser.ParsedStateItem[i].CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS then
+    if FParser.ParsedStateItem[i].CurrentToken in INSIGNIFICANT_TOKENS then
       Continue;
     Inc(SignificantCount);
     IsOwnToken := False;
@@ -1447,8 +1474,8 @@ begin
       + '{ Second comment' + sLineBreak                          // 8
       + sLineBreak                                               // 9
       + '  continues here }' + sLineBreak                        // 10
-      + 'procedure Test; // heading' + sLineBreak                // 11
-      + '// After the heading' + sLineBreak                      // 12
+      + 'procedure Test; // header' + sLineBreak                 // 11
+      + '// After the header' + sLineBreak                       // 12
       + '{$IFDEF A}' + sLineBreak                                // 13
       + '{$ELSE}' + sLineBreak                                   // 14
       + '// Comment of the else branch' + sLineBreak             // 15
@@ -1475,14 +1502,14 @@ begin
   CheckEquals('{ Second comment', GetCommentText(Comments[1]), 'First line of the second comment');
   CheckEquals('  continues here }', GetCommentText(Comments[2]), 'Last line of the second comment');
 
-  CheckEquals('// heading', GetCommentText(FParser.GetTrailingComment(Routine.Heading)), 'Trailing comment of the heading');
-  Comments := FParser.GetRoutineHeadingComments(Routine);
-  CheckEquals(3, Length(Comments), 'Comments between the heading and the var section');
-  CheckEquals('// heading', GetCommentText(Comments[0]), 'Comment on the heading line');
-  CheckEquals('// After the heading', GetCommentText(Comments[1]), 'Comment after the heading');
-  CheckEquals('// Comment of the else branch', GetCommentText(Comments[2]), 'Comment of an inactive branch');
+  CheckEquals('// header', GetCommentText(FParser.GetTrailingComment(Routine.Header)), 'Trailing comment of the header');
+  Comments := FParser.GetRoutineHeaderComments(Routine);
+  CheckEquals(3, Length(Comments), 'Comments between the header and the var section');
+  CheckEquals('// header', GetCommentText(Comments[0]), 'Comment on the header line');
+  CheckEquals('// After the header', GetCommentText(Comments[1]), 'Comment after the header');
+  CheckEquals('// Comment of the else branch', GetCommentText(Comments[2]), 'Comment of a branch that is not parsed');
   CheckEquals(-1, FParser.SourceTokenItem[Comments[2]].ParsedStateIndex, 'The comment of the else branch is not parsed');
-  CheckEquals(0, Length(FParser.GetRoutineHeadingComments(TRoutineLexemeNode(FindNode(ltRoutine, 1)))),
+  CheckEquals(0, Length(FParser.GetRoutineHeaderComments(TRoutineLexemeNode(FindNode(ltRoutine, 1)))),
       'External routine has no body');
 
   CheckEquals('// value', GetCommentText(FParser.GetTrailingComment(FindNode(ltVarDeclaration, 0))), 'Comment after Value');
@@ -1548,7 +1575,7 @@ end;
 procedure TestTPasParser.TestSyntaxErrors;
 begin
   CheckParseError('', 0, 0, 'Empty source');
-  CheckTrue(Pos(EMESSAGE_EXPECTED_MODULE, FParser.ErrorItem[0].Message) > 0, 'Message for an empty source');
+  CheckTrue(Pos(EMESSAGE_EXPECTED_UNIT, FParser.ErrorItem[0].Message) > 0, 'Message for an empty source');
 
   CheckParseError('unit A;' + sLineBreak
       + 'interface' + sLineBreak
@@ -1593,7 +1620,7 @@ begin
   CheckTrue(FParser.SourceTokenItem[2].SpaceBefore = 1, 'Layout of the tokens before the lexer error');
 end;
 
-procedure TestTPasParser.TestTextAfterModuleEnd;
+procedure TestTPasParser.TestTextAfterUnitEnd;
 begin
   CheckParsed('unit A;' + sLineBreak
       + 'interface' + sLineBreak

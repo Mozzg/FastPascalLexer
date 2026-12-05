@@ -64,17 +64,17 @@ type
     IsAsmBlock: Boolean;
     // Line breaks inside the current compiler directive token: the next NextToken adds them to CurrentLine instead of
     // one line for WasLineChange. Placed after the hot fields: moving those fields slows the lexer down.
-    DirectiveLineBreakCount: Cardinal;
+    CompilerDirectiveLineBreakCount: Cardinal;
     // Start of the line after the last line break inside the current compiler directive token
-    DirectiveLineStartPos: Cardinal;
+    CompilerDirectiveLineStartPos: Cardinal;
     // Kind of the name of the last compiler directive from the keyword table: tkIfDefDirective for {$IFDEF X}, tkElse
     // for {$ELSE}, tkIdentifier for {$R+}. Valid while CurrentToken is tkCompilerDirective, the other tokens keep it.
-    DirectiveToken: TTokenKind;
-    // Branches of the open conditional directives: every {$IF...} level starts with an idsIf entry, followed by an
+    CompilerDirectiveToken: TTokenKind;
+    // Branches of the open conditional directives: every {$IF...} block starts with an idsIf entry, followed by an
     // idsElseIf or idsElse entry for every {$ELSEIF} or {$ELSE} branch met so far
     IfDirectiveStateArray: TArray<TIfDirectiveState>;
     // Parallel to IfDirectiveStateArray; only the entries at the idsIf indexes are used: the counters at the start of
-    // the level and at the end of its first branch
+    // the block and at the end of its first branch
     IfDirectiveSavedCountersArray: TArray<TPasLexerSavedCounters>;
 
     procedure Reset;
@@ -98,7 +98,7 @@ type
     procedure LFHandler;
     procedure CRHandler;
     procedure SpaceHandler;
-    procedure AsciiCharHandler;
+    procedure CharCodeHandler;
     procedure HexNumberHandler;
     procedure BinaryNumberHandler;
     procedure StringHandler;
@@ -132,15 +132,15 @@ type
     // Conditional directives, called by CompilerDirectiveHandler. Kept next to it on purpose: declared after
     // GetIdentifierKindWithTree, they moved its code off a 64-byte boundary and LexerBenchmark got ~6 % slower.
 
-    // Index of the idsIf entry of the innermost open conditional level, -1 if there is none
-    function FindIfDirectiveLevelStart: Integer;
-    // {$IF}, {$IFDEF}, {$IFNDEF}, {$IFOPT}: opens a conditional level
-    procedure OpenIfDirectiveLevel;
+    // Index of the idsIf entry of the innermost open conditional directive block, -1 if there is none
+    function FindConditionalDirectiveBlockStart: Integer;
+    // {$IF}, {$IFDEF}, {$IFNDEF}, {$IFOPT}: opens a conditional directive block
+    procedure OpenConditionalDirectiveBlock;
     // {$ELSEIF} (ABranchState = idsElseIf) or {$ELSE} (idsElse): ends the current branch and starts the next one.
     // Every branch must leave the bracket counters as the first one does.
     procedure StartElseDirectiveBranch(ABranchState: TIfDirectiveState);
-    // {$ENDIF}, {$IFEND}: closes the innermost conditional level
-    procedure CloseIfDirectiveLevel;
+    // {$ENDIF}, {$IFEND}: closes the innermost conditional directive block
+    procedure CloseConditionalDirectiveBlock;
 
     // PostIdentifierHandlers
     procedure PropertyPostHandler(var AToken: TTokenKind);
@@ -173,7 +173,7 @@ type
     procedure SetData(var ADataString: string);
     procedure Reset;
     function NextToken: Boolean;
-    function NextTokenNoJunk: Boolean;
+    function NextSignificantToken: Boolean;
     function NextTokenNoDirectiveBranching: Boolean;
     function NextTokenWithKind(ATokenKind: TTokenKind): Boolean;
 
@@ -200,7 +200,7 @@ begin
   CommentState := csNo;
   CurrentToken := tkUnknown;
   LastSignificantToken := tkUnknown;
-  DirectiveToken := tkUnknown;
+  CompilerDirectiveToken := tkUnknown;
 end;
 
 procedure TPasLexerState.CopyFrom(const ASource: TPasLexerState);
@@ -297,9 +297,9 @@ end;
 procedure TPasLexer.LFHandler;
 begin
   if FLexerState.CommentState in [csCurly, csStarParen] then
-    FLexerState.CurrentToken := tkCRLFComment
+    FLexerState.CurrentToken := tkCommentLineBreak
   else
-    FLexerState.CurrentToken := tkCRLF;
+    FLexerState.CurrentToken := tkLineBreak;
 
   Inc(FLexerState.CurrentIndex);
   FLexerState.WasLineChange := True;
@@ -308,9 +308,9 @@ end;
 procedure TPasLexer.CRHandler;
 begin
   if FLexerState.CommentState in [csCurly, csStarParen] then
-    FLexerState.CurrentToken := tkCRLFComment
+    FLexerState.CurrentToken := tkCommentLineBreak
   else
-    FLexerState.CurrentToken := tkCRLF;
+    FLexerState.CurrentToken := tkLineBreak;
 
   if FStartPtr[FLexerState.CurrentIndex + 1] = #10 then
     Inc(FLexerState.CurrentIndex, 2)
@@ -327,10 +327,10 @@ begin
     Inc(FLexerState.CurrentIndex);
 end;
 
-procedure TPasLexer.AsciiCharHandler;
+procedure TPasLexer.CharCodeHandler;
 begin
   Inc(FLexerState.CurrentIndex);
-  FLexerState.CurrentToken := tkAsciiChar;
+  FLexerState.CurrentToken := tkCharCode;
 
   // '_' is the digit separator of Delphi 11, allowed anywhere after '#' and '#$': #1_0, #$00_41
   if FStartPtr[FLexerState.CurrentIndex] = '$' then
@@ -749,17 +749,17 @@ begin
     FLexerState.IsCompilerDirective := True;
     CompilerToken := GetIdentifierKindWithTree;
     FLexerState.IsCompilerDirective := False;
-    FLexerState.DirectiveToken := CompilerToken;
+    FLexerState.CompilerDirectiveToken := CompilerToken;
 
     case CompilerToken of
       tkIfDefDirective, tkIfNDefDirective, tkIf, tkIfOptDirective:
-        OpenIfDirectiveLevel;
+        OpenConditionalDirectiveBlock;
       tkElseIfDirective:
         StartElseDirectiveBranch(idsElseIf);
       tkElse:
         StartElseDirectiveBranch(idsElse);
       tkEndIfDirective, tkIfEndDirective:
-        CloseIfDirectiveLevel;
+        CloseConditionalDirectiveBlock;
     end;
 
     // Like Delphi, '{$' ends only at '}' and '(*$' only at '*)', quotes are not taken into account:
@@ -787,8 +787,8 @@ begin
         #10:
         begin
           Inc(FLexerState.CurrentIndex);
-          Inc(FLexerState.DirectiveLineBreakCount);
-          FLexerState.DirectiveLineStartPos := FLexerState.CurrentIndex;
+          Inc(FLexerState.CompilerDirectiveLineBreakCount);
+          FLexerState.CompilerDirectiveLineStartPos := FLexerState.CurrentIndex;
           FLexerState.WasLineChange := True;
         end;
         #13:
@@ -797,8 +797,8 @@ begin
             Inc(FLexerState.CurrentIndex, 2)
           else
             Inc(FLexerState.CurrentIndex);
-          Inc(FLexerState.DirectiveLineBreakCount);
-          FLexerState.DirectiveLineStartPos := FLexerState.CurrentIndex;
+          Inc(FLexerState.CompilerDirectiveLineBreakCount);
+          FLexerState.CompilerDirectiveLineStartPos := FLexerState.CurrentIndex;
           FLexerState.WasLineChange := True;
         end
       else
@@ -807,33 +807,33 @@ begin
   end;
 end;
 
-function TPasLexer.FindIfDirectiveLevelStart: Integer;
+function TPasLexer.FindConditionalDirectiveBlockStart: Integer;
 begin
-  // The entries above the idsIf entry of a level are only its idsElseIf and idsElse entries
+  // The entries above the idsIf entry of a block are only its idsElseIf and idsElse entries
   Result := High(FLexerState.IfDirectiveStateArray);
   while (Result >= 0) and (FLexerState.IfDirectiveStateArray[Result] <> idsIf) do
     Dec(Result);
 end;
 
-procedure TPasLexer.OpenIfDirectiveLevel;
+procedure TPasLexer.OpenConditionalDirectiveBlock;
 var
-  LevelIndex: Integer;
+  BlockStartIndex: Integer;
 begin
-  Inc(FLexerState.Counters.IfDirectiveCount);
-  LevelIndex := Length(FLexerState.IfDirectiveStateArray);
-  SetLength(FLexerState.IfDirectiveStateArray, LevelIndex + 1);
-  FLexerState.IfDirectiveStateArray[LevelIndex] := idsIf;
-  SetLength(FLexerState.IfDirectiveSavedCountersArray, LevelIndex + 1);
-  FLexerState.IfDirectiveSavedCountersArray[LevelIndex].StartCounters := FLexerState.Counters;
+  Inc(FLexerState.Counters.ConditionalDirectiveBlockCount);
+  BlockStartIndex := Length(FLexerState.IfDirectiveStateArray);
+  SetLength(FLexerState.IfDirectiveStateArray, BlockStartIndex + 1);
+  FLexerState.IfDirectiveStateArray[BlockStartIndex] := idsIf;
+  SetLength(FLexerState.IfDirectiveSavedCountersArray, BlockStartIndex + 1);
+  FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].StartCounters := FLexerState.Counters;
 end;
 
 procedure TPasLexer.StartElseDirectiveBranch(ABranchState: TIfDirectiveState);
 var
-  StateLength, LevelIndex: Integer;
+  StateLength, BlockStartIndex: Integer;
 begin
   // With IgnoreCompilerDirectiveChecks the exception is not raised: a directive that cannot be matched to an open
-  // level is skipped, other errors do not stop the bookkeeping
-  if FLexerState.Counters.IfDirectiveCount <= 0 then
+  // block is skipped, other errors do not stop the bookkeeping
+  if FLexerState.Counters.ConditionalDirectiveBlockCount <= 0 then
   begin
     RaiseCompilerDirectiveException(EMESSAGE_UNEXPECTED_ELSE_DIRECTIVE);
     Exit;
@@ -844,8 +844,8 @@ begin
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_STATE_COUNTER_MISMATCH);
     Exit;
   end;
-  LevelIndex := FindIfDirectiveLevelStart;
-  if LevelIndex < 0 then
+  BlockStartIndex := FindConditionalDirectiveBlockStart;
+  if BlockStartIndex < 0 then
   begin
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_COUNTERS_NOTFOUND_ON_RESTORE);
     Exit;
@@ -856,9 +856,9 @@ begin
     RaiseCompilerDirectiveException(EMESSAGE_UNEXPECTED_ELSE_DIRECTIVE);
 
   // The end of the first branch is saved, the end of every other branch is compared to it
-  if LevelIndex = StateLength - 1 then
-    FLexerState.IfDirectiveSavedCountersArray[LevelIndex].EndCounters := FLexerState.Counters
-  else if not CompareMem(@FLexerState.Counters, @FLexerState.IfDirectiveSavedCountersArray[LevelIndex].EndCounters,
+  if BlockStartIndex = StateLength - 1 then
+    FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].EndCounters := FLexerState.Counters
+  else if not CompareMem(@FLexerState.Counters, @FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].EndCounters,
       SizeOf(TPasLexerStateCounters))
   then
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_COUNTERS_MISMATCH_ELSE);
@@ -866,42 +866,44 @@ begin
   SetLength(FLexerState.IfDirectiveStateArray, StateLength + 1);
   FLexerState.IfDirectiveStateArray[StateLength] := ABranchState;
   SetLength(FLexerState.IfDirectiveSavedCountersArray, StateLength + 1);
-  // Every branch starts with the counters of the start of the level
-  FLexerState.Counters := FLexerState.IfDirectiveSavedCountersArray[LevelIndex].StartCounters;
+  // Every branch starts with the counters of the start of the block
+  FLexerState.Counters := FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].StartCounters;
 end;
 
-procedure TPasLexer.CloseIfDirectiveLevel;
+procedure TPasLexer.CloseConditionalDirectiveBlock;
 var
-  StateLength, LevelIndex: Integer;
+  StateLength, BlockStartIndex: Integer;
 begin
   // With IgnoreCompilerDirectiveChecks the exception is not raised: a directive that cannot be matched to an open
-  // level is skipped, other errors do not stop the bookkeeping
+  // block is skipped, other errors do not stop the bookkeeping
   StateLength := Length(FLexerState.IfDirectiveStateArray);
   if (StateLength = 0) or (StateLength <> Length(FLexerState.IfDirectiveSavedCountersArray)) then
   begin
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_STATE_COUNTER_MISMATCH);
     Exit;
   end;
-  LevelIndex := FindIfDirectiveLevelStart;
-  if LevelIndex < 0 then
+  BlockStartIndex := FindConditionalDirectiveBlockStart;
+  if BlockStartIndex < 0 then
   begin
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_COUNTERS_NOTFOUND_ON_RESTORE);
     Exit;
   end;
 
-  // A level without {$ELSEIF} and {$ELSE} has a single branch, there is nothing to compare it to
-  if (LevelIndex < StateLength - 1)
-      and not CompareMem(@FLexerState.Counters, @FLexerState.IfDirectiveSavedCountersArray[LevelIndex].EndCounters,
+  // A block without {$ELSEIF} and {$ELSE} has a single branch, there is nothing to compare it to
+  if (BlockStartIndex < StateLength - 1)
+      and not CompareMem(@FLexerState.Counters, @FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].EndCounters,
       SizeOf(TPasLexerStateCounters))
   then
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_COUNTERS_MISMATCH_ELSE);
-  // Inside a level the directive counter is the one saved at its start, unless the state was changed from outside
-  if FLexerState.Counters.IfDirectiveCount <> FLexerState.IfDirectiveSavedCountersArray[LevelIndex].StartCounters.IfDirectiveCount then
+  // Inside a block the count of the open blocks is the one saved at its start, unless the state was changed from outside
+  if FLexerState.Counters.ConditionalDirectiveBlockCount
+      <> FLexerState.IfDirectiveSavedCountersArray[BlockStartIndex].StartCounters.ConditionalDirectiveBlockCount
+  then
     RaiseCompilerDirectiveException(EMESSAGE_DIRECTIVE_STATE_COUNTER_MISMATCH);
 
-  SetLength(FLexerState.IfDirectiveStateArray, LevelIndex);
-  SetLength(FLexerState.IfDirectiveSavedCountersArray, LevelIndex);
-  Dec(FLexerState.Counters.IfDirectiveCount);
+  SetLength(FLexerState.IfDirectiveStateArray, BlockStartIndex);
+  SetLength(FLexerState.IfDirectiveSavedCountersArray, BlockStartIndex);
+  Dec(FLexerState.Counters.ConditionalDirectiveBlockCount);
 end;
 
 procedure TPasLexer.PropertyPostHandler(var AToken: TTokenKind);
@@ -1001,7 +1003,7 @@ begin
       #1..#9, #11..#12, #14..#32:
         FRunHandlers[Ch] := SpaceHandler;
       '#':
-        FRunHandlers[Ch] := AsciiCharHandler;
+        FRunHandlers[Ch] := CharCodeHandler;
       '$':
         FRunHandlers[Ch] := HexNumberHandler;
       '%':
@@ -1169,14 +1171,14 @@ begin
     FLexerState.CurrentToken := tkEOF;
     Exit(False);
   end;
-  if not (FLexerState.CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS) then
+  if not (FLexerState.CurrentToken in INSIGNIFICANT_TOKENS) then
   begin
     FLexerState.LastSignificantToken := FLexerState.CurrentToken;
     FLexerState.LastSignificantTokenPos := FLexerState.CurrentTokenPos;
   end;
   if FLexerState.WasLineChange then
   begin
-    if FLexerState.DirectiveLineBreakCount = 0 then
+    if FLexerState.CompilerDirectiveLineBreakCount = 0 then
     begin
       FLexerState.CurrentLineStartPos := FLexerState.CurrentIndex;
       Inc(FLexerState.CurrentLine);
@@ -1184,9 +1186,9 @@ begin
     else
     begin
       // The previous token is a compiler directive spanning several lines
-      FLexerState.CurrentLineStartPos := FLexerState.DirectiveLineStartPos;
-      Inc(FLexerState.CurrentLine, FLexerState.DirectiveLineBreakCount);
-      FLexerState.DirectiveLineBreakCount := 0;
+      FLexerState.CurrentLineStartPos := FLexerState.CompilerDirectiveLineStartPos;
+      Inc(FLexerState.CurrentLine, FLexerState.CompilerDirectiveLineBreakCount);
+      FLexerState.CompilerDirectiveLineBreakCount := 0;
     end;
     FLexerState.WasLineChange := False;
   end;
@@ -1209,19 +1211,18 @@ begin
   Result := FLexerState.CurrentToken <> tkEOF;
 end;
 
-function TPasLexer.NextTokenNoJunk: Boolean;
+function TPasLexer.NextSignificantToken: Boolean;
 begin
   repeat
     Result := NextToken;
-  until (not Result) or not (FLexerState.CurrentToken in [tkSingleLineComment, tkCurlyComment, tkStarParenComment, tkCompilerDirective,
-      tkCRLF, tkCRLFComment, tkSpace]);
+  until (not Result) or not (FLexerState.CurrentToken in INSIGNIFICANT_TOKENS);
 end;
 
 function TPasLexer.NextTokenNoDirectiveBranching: Boolean;
 var
   SavedDirectiveState: TIfDirectiveState;
   SavedDirectiveLength: Integer;
-  SameDirectiveLevel: Boolean;
+  SameConditionalDirectiveLevel: Boolean;
 begin
   SavedDirectiveLength := Length(FLexerState.IfDirectiveStateArray);
   if SavedDirectiveLength > 0 then
@@ -1230,18 +1231,18 @@ begin
     SavedDirectiveState := idsNone;
 
   repeat
-    Result := NextTokenNoJunk;
-    SameDirectiveLevel := ((SavedDirectiveLength = 0) and (Length(FLexerState.IfDirectiveStateArray) = 0))
+    Result := NextSignificantToken;
+    SameConditionalDirectiveLevel := ((SavedDirectiveLength = 0) and (Length(FLexerState.IfDirectiveStateArray) = 0))
         or ((SavedDirectiveLength > 0) and ((Length(FLexerState.IfDirectiveStateArray) < SavedDirectiveLength)
         or ((Length(FLexerState.IfDirectiveStateArray) = SavedDirectiveLength)
         and (FLexerState.IfDirectiveStateArray[High(FLexerState.IfDirectiveStateArray)] = SavedDirectiveState))));
-  until (not Result) or SameDirectiveLevel;
+  until (not Result) or SameConditionalDirectiveLevel;
 end;
 
 function TPasLexer.NextTokenWithKind(ATokenKind: TTokenKind): Boolean;
 begin
   repeat
-    Result := NextTokenNoJunk;
+    Result := NextSignificantToken;
   until (not Result) or (FLexerState.CurrentToken = ATokenKind);
 end;
 

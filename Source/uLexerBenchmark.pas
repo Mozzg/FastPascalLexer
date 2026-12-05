@@ -305,9 +305,9 @@ begin
     raise EBenchmarkError.Create(EXIT_CODE_LEXER_FAILURE, Format(EMESSAGE_EMPTY_FILE, [FFileName]));
 
   Counters := FLexer.LexerState.Counters;
-  if (Counters.RoundCount <> 0) or (Counters.SquareCount <> 0) or (Counters.IfDirectiveCount <> 0) then
+  if (Counters.RoundCount <> 0) or (Counters.SquareCount <> 0) or (Counters.ConditionalDirectiveBlockCount <> 0) then
     raise EBenchmarkError.Create(EXIT_CODE_LEXER_FAILURE,
-        Format(EMESSAGE_UNBALANCED_COUNTERS, [Counters.RoundCount, Counters.SquareCount, Counters.IfDirectiveCount]));
+        Format(EMESSAGE_UNBALANCED_COUNTERS, [Counters.RoundCount, Counters.SquareCount, Counters.ConditionalDirectiveBlockCount]));
 end;
 
 procedure TLexerBenchmark.RunWarmupPasses;

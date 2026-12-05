@@ -1,4 +1,4 @@
-// DICE feature: checks the code style of the modules of every compiled project with TPasParser and adds the found
+// DICE feature: checks the code style of the units of every compiled project with TPasParser and adds the found
 // issues to the Build tab of the message view as compiler warnings and hints
 unit uCodeStyleFeature;
 

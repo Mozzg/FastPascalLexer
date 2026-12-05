@@ -37,7 +37,7 @@ Repository layout:
 - `Benchmark/` — console benchmark of the lexer speed (`LexerBenchmark.dpr`,
   see section 5).
 - `IDEPlugin/` — test IDE plugin (DLL expert) `CodeStyleExpert.dpr` that checks
-  the code style of the compiled modules with the parser; its feature is later
+  the code style of the compiled units with the parser; its feature is later
   moved to the DICE plugin (see `IDEPlugin/README.md`).
 - `build.cmd`, `test.cmd` — build and test scripts (see section 5).
 - `PascalLexerGroup.groupproj` — the group project (TestApp, PasLexerTests,
@@ -156,24 +156,26 @@ the first token. In addition:
   quotes inside are not taken into account, as in Delphi
   (`(*$HPPEMIT '{}'*)` is one directive). A directive is one
   `tkCompilerDirective` token even when it spans several lines: its line
-  breaks are counted in `DirectiveLineBreakCount` / `DirectiveLineStartPos`,
-  and `NextToken` gives the next token its real line and line start.
+  breaks are counted in `CompilerDirectiveLineBreakCount` /
+  `CompilerDirectiveLineStartPos`, and `NextToken` gives the next token its
+  real line and line start.
 - **Conditional directives.** `IfDirectiveStateArray` holds an `idsIf` entry
-  for every open `{$IF...}` level (never replaced), followed by one
-  `idsElseIf` / `idsElse` entry for every branch met so far.
+  for every open conditional directive block (never replaced), followed by
+  one `idsElseIf` / `idsElse` entry for every branch met so far.
   `IfDirectiveSavedCountersArray` runs parallel; only its entries at the
-  `idsIf` indexes are used (bracket counters at the start of the level and at
+  `idsIf` indexes are used (bracket counters at the start of the block and at
   the end of its first branch), and every other branch must end with the
-  counters of the first one. A token is in the first branch of every level
+  counters of the first one. `Counters.ConditionalDirectiveBlockCount` is the
+  count of the open blocks. A token is in the first branch of every block
   when all entries are `idsIf`; `NextTokenNoDirectiveBranching` relies on
-  that. On a `tkCompilerDirective` token `DirectiveToken` is the kind of the
-  directive name from the keyword table (`tkIfDefDirective`, `tkElse`,
+  that. On a `tkCompilerDirective` token `CompilerDirectiveToken` is the kind
+  of the directive name from the keyword table (`tkIfDefDirective`, `tkElse`,
   `tkIdentifier` for `{$R+}`); `TPasParser` takes the directive kind from it
-  and keeps its own stack of the parsed levels, it does not read the state
+  and keeps its own stack of the open blocks, it does not read the state
   arrays. A repeated `{$ELSE}` is valid
   (Delphi compiles it), `{$ELSEIF}` after `{$ELSE}` raises "Unexpected ELSE"
   (E2029 in Delphi). With `IgnoreCompilerDirectiveChecks` a directive that
-  matches no open level is skipped.
+  matches no open block is skipped.
 - **Numbers.** `_` is the digit separator of Delphi 11 (decimal, real, hex
   `$FF_FF`, character codes `#1_0`); a binary number `%1010_0101` is one
   `tkInteger`. A number followed by `.` and an ASCII letter or `_` ends before
@@ -202,12 +204,13 @@ files, so it keeps the layout of the source:
 
 - **Two token lists.** `SourceTokenItem` holds every token of the source,
   `ParsedStateItem` only the tokens of the parsed code: compiler directives
-  are dropped, and of every conditional directive only the first branch is
-  kept (no defines are evaluated). Both carry layout fields computed from the
-  text (`CurrentLine`, `Column`, `VisualColumn` with tabs expanded to
+  are dropped, and of every conditional directive block only the first branch
+  is kept (no defines are evaluated). Both carry layout fields computed from
+  the text (`CurrentLine`, `Column`, `VisualColumn` with tabs expanded to
   `TabWidth`, `SpaceBefore`, `SpaceAfter`, `IsFirstOnLine`, `IsLastOnLine`,
-  `SourceTokenIndex`) and the conditional context (`IfDepth`, `DirectiveKind`,
-  `IsInParsedBranch`, `ParsedStateIndex`, -1 for a token not parsed);
+  `SourceTokenIndex`) and the conditional context
+  (`ConditionalDirectiveLevel`, `CompilerDirectiveKind`, `IsInParsedBranch`,
+  `ParsedStateIndex`, -1 for a token not parsed);
   `LineItem` describes the lines (`Indent`, `VisualIndent`, `FirstTokenIndex`
   and `LastTokenIndex` in the source tokens). A line that holds only removed
   tokens and comments is dropped from `ParsedStateItem`: its comments exist
@@ -219,13 +222,14 @@ files, so it keeps the layout of the source:
   their first part (binary expressions, ranges) are created with
   `CreateWrapping`.
 - **Comments of nodes.** `TPasParser.GetCommentsAbove`, `GetTrailingComment`
-  and `GetRoutineHeadingComments` return comments as source token indexes,
+  and `GetRoutineHeaderComments` return comments as source token indexes,
   also from the lines dropped from the parsed states.
 - **Recursive descent.** All nodes of a tree share one `TLexemeCursor` over
-  the significant tokens; a node parses itself in `InternalParseItself` and
-  leaves the cursor at the first token after itself. The shared parsing
-  helpers (`ParseExpression`, `ParseType`, `ParseStatement`,
-  `ParseDeclarations`...) are protected methods of `TBaseLexemeNode`.
+  the significant parsed tokens; a node parses itself in
+  `InternalParseItself` and leaves the cursor at the first token after itself.
+  The shared parsing helpers (`ParseExpression`, `ParseType`,
+  `ParseStatement`, `ParseDeclarations`...) are protected methods of
+  `TBaseLexemeNode`.
 - **Errors.** A syntax error raises `EPasGrammarParserException` inside the
   parser; `ParseString`/`ParseFile` catch it (and lexer errors), return False
   and report it in `ErrorItem`, `RootLexeme` is then nil.
@@ -307,7 +311,7 @@ own, also when the layout may explain the difference.
 
 - Every change of lexer behavior and every bug fix comes with a test.
 - Tests on code fragments go into `Source/TestuPasLexerAdditional.pas` and
-  use its helpers (`GetTokens`, `GetTokensNoJunk`, `CheckTokensEqual`,
+  use its helpers (`GetTokens`, `GetSignificantTokens`, `CheckTokensEqual`,
   `CheckTokenEquals`). Tests that read files from `UnitTests/TestData/` go
   into `Source/TestuPasLexer.pas`.
 - Parser tests (fragments and files) go into `Source/TestuPasParser.pas`
@@ -513,3 +517,19 @@ drop the condition when it saves the group; restore it then.
 - FastMM5 is a submodule: never commit changes inside
   `Source/ThirdParty/FastMM5`. When the pinned commit changes after a pull,
   run `git submodule update --init`.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in GitHub Issues of `Mozzg/FastPascalLexer` (`gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

@@ -22,7 +22,7 @@ type
     // is not included.
     function GetTokens(const ASource: string): TTokenKindArray;
     // Same as GetTokens, but skips the tokens of DIRECTIVE_UNSIGNIFICANT_TOKENS.
-    function GetTokensNoJunk(const ASource: string): TTokenKindArray;
+    function GetSignificantTokens(const ASource: string): TTokenKindArray;
     // Fails the test when the two sequences differ in length or in any element,
     // reporting the first mismatch as index and both token names.
     procedure CheckTokensEqual(const AExpected, AActual: TTokenKindArray; const AMessage: string = '');
@@ -46,7 +46,7 @@ type
     procedure TestOperators;
     procedure TestGenericSymbols;
     procedure TestNumbersExponentAndHex;
-    procedure TestAsciiChars;
+    procedure TestCharCodes;
     procedure TestIdentifiers;
     procedure TestAllKeywords;
     procedure TestKeywordCaseInsensitivity;
@@ -56,13 +56,13 @@ type
     procedure TestCompilerDirectiveNesting;
     procedure TestCompilerDirectiveExceptions;
     procedure TestCompilerDirectiveCountersAndBrackets;
-    // An {$ELSEIF} chain nested in another level closes only its own level (System.pas)
+    // An {$ELSEIF} chain nested in another block closes only its own block (System.pas)
     procedure TestDirectiveNestedElseIfChain;
-    // A level opened inside an {$ELSEIF} branch, with or without {$ELSE} (System.Math.pas)
-    procedure TestDirectiveNestedLevelInElseIfBranch;
+    // A block opened inside an {$ELSEIF} branch, with or without {$ELSE} (System.Math.pas)
+    procedure TestDirectiveNestedBlockInElseIfBranch;
     // Delphi accepts a repeated {$ELSE} (TestExtensions.pas, Macapi.ObjectiveC.pas), but not {$ELSEIF} after {$ELSE}
     procedure TestDirectiveRepeatedElse;
-    // Every branch must leave the bracket counters as the first branch of its level does
+    // Every branch must leave the bracket counters as the first branch of its block does
     procedure TestDirectiveBranchCountersCompared;
     // With IgnoreCompilerDirectiveChecks = True broken conditionals are lexed to the end and leave a consistent state
     procedure TestDirectiveErrorsWithChecksIgnored;
@@ -76,7 +76,7 @@ type
     procedure TestLineTracking;
     procedure TestEOFBehavior;
     procedure TestSetDataEmptyString;
-    procedure TestNextTokenNoJunk;
+    procedure TestNextSignificantToken;
     procedure TestNextTokenWithKind;
     procedure TestNextTokenNoDirectiveBranching;
     procedure TestLexerDumpSamples;
@@ -95,7 +95,7 @@ type
     procedure TestStarParenDirectiveLineBreak;
     // Conditional directive recognition inside the curly braces
     procedure TestDirectiveKeywordEdgeCases;
-    // DirectiveToken of a compiler directive is the kind of its name from the keyword table
+    // CompilerDirectiveToken of a compiler directive is the kind of its name from the keyword table
     procedure TestDirectiveToken;
     // The state array must contain an idsIf entry to restore the counters from
     procedure TestDirectiveErrorCountersNotFoundOnRestore;
@@ -145,7 +145,7 @@ begin
   until not FPasLexer.NextToken;
 end;
 
-function TestTPasLexerAdditional.GetTokensNoJunk(const ASource: string): TTokenKindArray;
+function TestTPasLexerAdditional.GetSignificantTokens(const ASource: string): TTokenKindArray;
 var
   S: string;
   Token: TTokenKind;
@@ -157,7 +157,7 @@ begin
   Count := 0;
   repeat
     Token := FPasLexer.TokenID;
-    if not (Token in DIRECTIVE_INSIGNIFICANT_TOKENS) then
+    if not (Token in INSIGNIFICANT_TOKENS) then
     begin
       SetLength(Result, Count + 1);
       Result[Count] := Token;
@@ -294,7 +294,7 @@ end;
 procedure TestTPasLexerAdditional.TestComments;
 begin
   CheckTokensEqual(
-      [tkCurlyComment, tkSpace, tkStarParenComment, tkSpace, tkSingleLineComment, tkCRLF,
+      [tkCurlyComment, tkSpace, tkStarParenComment, tkSpace, tkSingleLineComment, tkLineBreak,
       tkIdentifier],
       GetTokens('{comment} (* another comment *) // single line' + sLineBreak + 'x'),
       'Comment token sequence');
@@ -306,8 +306,8 @@ var
   LState: TPasLexerState;
 begin
   GetTokens('{$IFDEF A}{$IFDEF B}{$ENDIF}{$ENDIF}');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
-      'IfDirectiveCount should be 0 after matching endif');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
+      'ConditionalDirectiveBlockCount should be 0 after matching endif');
 
   S := '{$IFDEF A}{$ELSE}';
   FPasLexer.SetData(S);
@@ -368,11 +368,11 @@ begin
       'A dot after float is not part of the number');
 end;
 
-procedure TestTPasLexerAdditional.TestAsciiChars;
+procedure TestTPasLexerAdditional.TestCharCodes;
 begin
-  CheckTokensEqual([tkAsciiChar, tkSpace, tkAsciiChar], GetTokens('#65 #$AF'),
+  CheckTokensEqual([tkCharCode, tkSpace, tkCharCode], GetTokens('#65 #$AF'),
       'Numeric character literals');
-  CheckTokensEqual([tkAsciiChar, tkAsciiChar], GetTokens('#0#1'),
+  CheckTokensEqual([tkCharCode, tkCharCode], GetTokens('#0#1'),
       'Adjacent character literals');
 end;
 
@@ -415,10 +415,10 @@ var
   Multi: string;
 begin
   Multi := '{line1' + sLineBreak + 'line2}';
-  CheckTokensEqual([tkCurlyComment, tkCRLFComment, tkCurlyComment], GetTokens(Multi),
+  CheckTokensEqual([tkCurlyComment, tkCommentLineBreak, tkCurlyComment], GetTokens(Multi),
       'Multiline curly comment');
   Multi := '(*line1' + sLineBreak + 'line2*)';
-  CheckTokensEqual([tkStarParenComment, tkCRLFComment, tkStarParenComment], GetTokens(Multi),
+  CheckTokensEqual([tkStarParenComment, tkCommentLineBreak, tkStarParenComment], GetTokens(Multi),
       'Multiline star/paren comment');
 end;
 
@@ -435,11 +435,11 @@ end;
 procedure TestTPasLexerAdditional.TestCompilerDirectiveNesting;
 begin
   GetTokens('{$IFDEF A}{$IFNDEF B}{$IFOPT C}{$IFEND}{$ENDIF}{$ENDIF}');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
       'Balanced dialog nesting ends with zero directives on the stack');
 
   GetTokens('{$IFDEF A}{$ELSEIF B}{$ELSE}{$ENDIF}');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
       'IFDEF/ELSEIF/ELSE/ENDIF chain ends at zero');
 end;
 
@@ -476,14 +476,14 @@ begin
   GetTokens('{$IFDEF A}[(x)]{$ELSE}(y){$ENDIF}');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount);
   CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount);
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount);
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount);
 end;
 
 procedure TestTPasLexerAdditional.TestDirectiveNestedElseIfChain;
 begin
-  // The inner chain must be compared to its own first branch, not to the outer level
+  // The inner chain must be compared to its own first branch, not to the outer block
   GetTokens('{$IFNDEF A}{$IF B}({$ELSEIF C}({$IF D}[{$ELSEIF E}[{$ENDIF}]{$ELSEIF F}({$ENDIF}){$ENDIF}');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'All levels are closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'All blocks are closed');
   CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'State array is empty');
   CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveSavedCountersArray), 'Saved counters array is empty');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'Round brackets are balanced');
@@ -491,33 +491,33 @@ begin
 
   // The same with {$ELSE} and {$IFEND} after the inner chain
   GetTokens('{$IFDEF A}{$IF B}x{$ELSEIF C}y{$ELSE}z{$IFEND}{$ENDIF}');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'Chain with ELSE: all levels are closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'Chain with ELSE: all blocks are closed');
   CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'Chain with ELSE: state array is empty');
 end;
 
-procedure TestTPasLexerAdditional.TestDirectiveNestedLevelInElseIfBranch;
+procedure TestTPasLexerAdditional.TestDirectiveNestedBlockInElseIfBranch;
 var
   S: string;
 begin
   GetTokens('{$IF A}({$ELSEIF B}({$IFOPT R+}{$ENDIF}{$ENDIF})');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'IFOPT inside ELSEIF: all levels are closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'IFOPT inside ELSEIF: all blocks are closed');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'IFOPT inside ELSEIF: round brackets are balanced');
 
-  // The ELSE of the inner level must not be taken for the ELSE of the outer level
+  // The ELSE of the inner block must not be taken for the ELSE of the outer block
   GetTokens('{$IF A}({$ELSEIF B}({$IFDEF C}[{$ELSE}[{$ENDIF}]{$ENDIF})');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'ELSE inside ELSEIF: all levels are closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ELSE inside ELSEIF: all blocks are closed');
   CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'ELSE inside ELSEIF: state array is empty');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'ELSE inside ELSEIF: round brackets are balanced');
   CheckEquals(0, FPasLexer.LexerState.Counters.SquareCount, 'ELSE inside ELSEIF: square brackets are balanced');
 
-  // After the inner level is closed the outer level is still in its ELSEIF branch
+  // After the inner block is closed the outer block is still in its ELSEIF branch
   S := '{$IF A}{$ELSEIF B}{$IFDEF C}{$ELSE}{$ENDIF}x{$ENDIF}';
   FPasLexer.SetData(S);
-  CheckTrue(FPasLexer.NextTokenWithKind(tkIdentifier), 'Identifier after the inner level expected');
-  CheckEquals(1, FPasLexer.LexerState.Counters.IfDirectiveCount, 'Only the outer level is open');
-  CheckEquals(2, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'Outer level has two state entries');
-  CheckTrue(FPasLexer.LexerState.IfDirectiveStateArray[0] = idsIf, 'First entry of the outer level');
-  CheckTrue(FPasLexer.LexerState.IfDirectiveStateArray[1] = idsElseIf, 'ELSEIF entry of the outer level');
+  CheckTrue(FPasLexer.NextTokenWithKind(tkIdentifier), 'Identifier after the inner block expected');
+  CheckEquals(1, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'Only the outer block is open');
+  CheckEquals(2, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'Outer block has two state entries');
+  CheckTrue(FPasLexer.LexerState.IfDirectiveStateArray[0] = idsIf, 'First entry of the outer block');
+  CheckTrue(FPasLexer.LexerState.IfDirectiveStateArray[1] = idsElseIf, 'ELSEIF entry of the outer block');
 end;
 
 procedure TestTPasLexerAdditional.TestDirectiveRepeatedElse;
@@ -525,14 +525,14 @@ var
   S: string;
 begin
   CheckTokensEqual([tkIdentifier, tkIdentifier, tkIdentifier, tkIdentifier],
-      GetTokensNoJunk('{$IFDEF A}a{$ELSE}b{$ELSE}c{$ENDIF}d'),
+      GetSignificantTokens('{$IFDEF A}a{$ELSE}b{$ELSE}c{$ENDIF}d'),
       'Repeated ELSE');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'Repeated ELSE: the level is closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'Repeated ELSE: the block is closed');
   CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'Repeated ELSE: state array is empty');
 
   // TestExtensions.pas: text after ELSE is ignored by Delphi
   GetTokens('{$IFDEF A}({$ELSE IFDEF B}({$ELSE}({$ENDIF})');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'ELSE with text: the level is closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ELSE with text: the block is closed');
   CheckEquals(0, FPasLexer.LexerState.Counters.RoundCount, 'ELSE with text: round brackets are balanced');
 
   // The branch of a repeated ELSE is compared like the others
@@ -546,7 +546,7 @@ begin
   CheckTrue(FPasLexer.NextTokenWithKind(tkIdentifier), 'Identifier of the IF branch expected');
   CheckTrue(FPasLexer.NextTokenWithKind(tkIdentifier), 'Identifier of the ELSE branch expected');
   CheckEquals('b', FPasLexer.TokenString, 'Token of the ELSE branch');
-  CheckTrue(FPasLexer.NextTokenNoDirectiveBranching, 'Token after the level expected');
+  CheckTrue(FPasLexer.NextTokenNoDirectiveBranching, 'Token after the block expected');
   CheckEquals('d', FPasLexer.TokenString, 'Token after the end directive');
 end;
 
@@ -560,15 +560,15 @@ begin
   ExpectsLexerException('{$IF A}{$ELSEIF B}{$ELSEIF C}[{$ENDIF}', EMESSAGE_DIRECTIVE_COUNTERS_MISMATCH_ELSE);
   ExpectsLexerException('{$IFDEF A}{$ELSE}({$ENDIF}', EMESSAGE_DIRECTIVE_COUNTERS_MISMATCH_ELSE);
 
-  // A level without ELSEIF and ELSE has one branch: it may change the counters
+  // A block without ELSEIF and ELSE has one branch: it may change the counters
   GetTokens('{$IFDEF A}({$ENDIF}');
   CheckEquals(1, FPasLexer.LexerState.Counters.RoundCount, 'Single branch keeps its round bracket');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'Single branch: the level is closed');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'Single branch: the block is closed');
 
-  // After the level the counters are the common end counters of its branches
+  // After the block the counters are the common end counters of its branches
   GetTokens('{$IFDEF A}([{$ELSE}([{$ENDIF}');
-  CheckEquals(1, FPasLexer.LexerState.Counters.RoundCount, 'Round bracket after the level');
-  CheckEquals(1, FPasLexer.LexerState.Counters.SquareCount, 'Square bracket after the level');
+  CheckEquals(1, FPasLexer.LexerState.Counters.RoundCount, 'Round bracket after the block');
+  CheckEquals(1, FPasLexer.LexerState.Counters.SquareCount, 'Square bracket after the block');
 end;
 
 procedure TestTPasLexerAdditional.TestDirectiveErrorsWithChecksIgnored;
@@ -608,7 +608,7 @@ begin
     S := SAMPLES[i];
     FPasLexer.SetData(S);
     LexWithChecksIgnored(S);
-    CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'No open levels: ' + S);
+    CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'No open blocks: ' + S);
     CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveStateArray), 'State array is empty: ' + S);
     CheckEquals(0, Length(FPasLexer.LexerState.IfDirectiveSavedCountersArray), 'Saved counters array is empty: ' + S);
   end;
@@ -635,12 +635,12 @@ begin
   CheckTokensEqual(
       [tkProperty, tkIdentifier, tkColon, tkIdentifier, tkRead, tkIdentifier, tkWrite,
       tkIdentifier, tkSemiColon, tkIdentifier, tkIdentifier],
-      GetTokensNoJunk('property Value : Integer read GetValue write SetValue; x read'),
+      GetSignificantTokens('property Value : Integer read GetValue write SetValue; x read'),
       'Property directive tokens are context sensitive');
 
   CheckTokensEqual(
       [tkProperty, tkIdentifier, tkColon, tkIdentifier, tkDefault, tkNumber, tkSemiColon],
-      GetTokensNoJunk('property V : Integer default 3;'),
+      GetSignificantTokens('property V : Integer default 3;'),
       'Property default directive');
 
   CheckTokensEqual([tkIdentifier], GetTokens('read'), 'read outside of property');
@@ -715,7 +715,7 @@ begin
   CheckEquals('a', FPasLexer.TokenString);
 
   FPasLexer.NextToken;      // CRLF
-  CheckTokenEquals(tkCRLF, FPasLexer.TokenID);
+  CheckTokenEquals(tkLineBreak, FPasLexer.TokenID);
   CheckEquals(1, Integer(FPasLexer.LexerState.CurrentLine), 'Still on line 1 on the CRLF token');
 
   FPasLexer.NextToken;      // bb
@@ -757,7 +757,7 @@ begin
   CheckTokenEquals(tkEOF, FPasLexer.TokenID, 'Empty input after data ends at tkEOF');
 end;
 
-procedure TestTPasLexerAdditional.TestNextTokenNoJunk;
+procedure TestTPasLexerAdditional.TestNextSignificantToken;
 var
   S: string;
 begin
@@ -765,7 +765,7 @@ begin
   FPasLexer.SetData(S);
   CheckTokenEquals(tkCurlyComment, FPasLexer.TokenID, 'Source begins with a comment');
 
-  CheckTrue(FPasLexer.NextTokenNoJunk, 'NextTokenNoJunk reaches the code');
+  CheckTrue(FPasLexer.NextSignificantToken, 'NextSignificantToken reaches the code');
   CheckTokenEquals(tkIdentifier, FPasLexer.TokenID, 'Identifier after comments');
   CheckEquals('a', FPasLexer.TokenString, 'Correct identifier text');
 end;
@@ -790,7 +790,7 @@ begin
   FPasLexer.SetData(S);
   CheckEquals('a', FPasLexer.TokenString, 'Starts with identifier a');
   CheckTrue(FPasLexer.NextTokenNoDirectiveBranching, 'NoDirectiveBranching advances');
-  CheckEquals('d', FPasLexer.TokenString, 'Skips the whole inactive branch');
+  CheckEquals('d', FPasLexer.TokenString, 'Skips the whole branch that is not parsed');
 end;
 
 procedure TestTPasLexerAdditional.TestLexerDumpSamples;
@@ -890,7 +890,7 @@ begin
   CheckTokenEquals(tkIdentifier, FPasLexer.TokenID, 'First token');
 
   CheckTrue(FPasLexer.NextToken, 'Line break expected');
-  CheckTokenEquals(tkCRLF, FPasLexer.TokenID, 'Trailing line break token');
+  CheckTokenEquals(tkLineBreak, FPasLexer.TokenID, 'Trailing line break token');
   CheckFalse(FPasLexer.NextToken, 'EOF after the trailing line break');
   CheckEquals(2, Integer(FPasLexer.LexerState.CurrentLine),
       'Line counter is increased after the trailing line break');
@@ -899,7 +899,7 @@ end;
 procedure TestTPasLexerAdditional.TestConsecutiveLineBreaks;
 begin
   CheckTokensEqual(
-      [tkIdentifier, tkCRLF, tkCRLF, tkIdentifier, tkCRLF, tkCRLF, tkIdentifier],
+      [tkIdentifier, tkLineBreak, tkLineBreak, tkIdentifier, tkLineBreak, tkLineBreak, tkIdentifier],
       GetTokens('a' + #13#13 + 'b' + #10#13 + 'c'),
       'Consecutive line breaks');
   CheckEquals(5, Integer(FPasLexer.LexerState.CurrentLine),
@@ -934,7 +934,7 @@ begin
   FPasLexer.NextToken;
   CheckTokenAt(tkIdentifier, 'z', 2, 4, 'Token after the directive');
   FPasLexer.NextToken;
-  CheckTokenAt(tkCRLF, sLineBreak, 2, 5, 'Line break after the directive');
+  CheckTokenAt(tkLineBreak, sLineBreak, 2, 5, 'Line break after the directive');
   FPasLexer.NextToken;
   FPasLexer.NextToken;
   CheckTokenAt(tkIdentifier, 'w', 3, 2, 'Token on the next line');
@@ -945,19 +945,19 @@ begin
   // Lowercase directive keywords are recognized too
   CheckTokensEqual([tkCompilerDirective, tkCompilerDirective], GetTokens('{$ifdef a}{$endif}'),
       'Lowercase conditional directives');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
       'Lowercase directives balance');
 
   // A directive keyword without a condition still opens a branch
   CheckTokensEqual([tkCompilerDirective, tkCompilerDirective], GetTokens('{$IFDEF}{$ENDIF}'),
       'Directives without conditions');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
       'Conditionless directives balance');
 
   // An underscore after the keyword makes it an identifier, not a directive
   CheckTokensEqual([tkCompilerDirective], GetTokens('{$IFDEF_1}'),
       'IFDEF with underscore is not a conditional directive');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount,
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount,
       'No branch opened by IFDEF_1');
   ExpectsLexerException('{$IFDEF_1}{$ENDIF}', EMESSAGE_DIRECTIVE_STATE_COUNTER_MISMATCH);
 
@@ -997,7 +997,7 @@ begin
     if FPasLexer.TokenID = tkCompilerDirective then
     begin
       CheckTrue(i <= High(EXPECTED), 'More directives than expected');
-      CheckTokenEquals(EXPECTED[i], FPasLexer.LexerState.DirectiveToken, Format('Directive %d', [i]));
+      CheckTokenEquals(EXPECTED[i], FPasLexer.LexerState.CompilerDirectiveToken, Format('Directive %d', [i]));
       Inc(i);
     end;
   until not FPasLexer.NextToken;
@@ -1066,7 +1066,7 @@ begin
       'Star paren end inside a curly directive');
   CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective], GetTokens('(*$IFDEF X}*)a(*$ENDIF*)'),
       'Conditional star paren directives with a curly brace');
-  CheckEquals(0, FPasLexer.LexerState.Counters.IfDirectiveCount, 'Conditional star paren directives balance');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'Conditional star paren directives balance');
 
   // Like Delphi, the directive ends at its first closing bracket even inside quotes
   CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$MESSAGE HINT ''a}b''}'),
@@ -1093,7 +1093,7 @@ begin
   FPasLexer.NextToken;
   CheckTokenAt(tkIdentifier, 'x', 6, 7, 'Identifier after the directive');
   FPasLexer.NextToken;
-  CheckTokenAt(tkCRLF, sLineBreak, 6, 8, 'Line break after the directive');
+  CheckTokenAt(tkLineBreak, sLineBreak, 6, 8, 'Line break after the directive');
   FPasLexer.NextToken;
   CheckTokenAt(tkIdentifier, 'y', 7, 1, 'Identifier on the next line');
 
@@ -1120,8 +1120,8 @@ var
   S: string;
 begin
   CheckTokensEqual(
-      [tkIdentifier, tkAssign, tkNumber, tkPlus, tkFloat, tkPlus, tkInteger, tkPlus, tkAsciiChar, tkSemiColon],
-      GetTokensNoJunk('a := 1_000_000 + 1_000.000_5 + $FFFF_FFFF + #$00_41;'),
+      [tkIdentifier, tkAssign, tkNumber, tkPlus, tkFloat, tkPlus, tkInteger, tkPlus, tkCharCode, tkSemiColon],
+      GetSignificantTokens('a := 1_000_000 + 1_000.000_5 + $FFFF_FFFF + #$00_41;'),
       'Digit separators in an expression');
 
   S := '1_000.5';
@@ -1133,7 +1133,7 @@ begin
   CheckTokensEqual([tkFloat], GetTokens('1_e3'), 'Digit separator before the exponent');
   CheckTokensEqual([tkFloat], GetTokens('1.5e+1_0'), 'Digit separator inside the exponent');
   CheckTokensEqual([tkInteger], GetTokens('$_FF_'), 'Digit separators around hexadecimal digits');
-  CheckTokensEqual([tkAsciiChar, tkAsciiChar], GetTokens('#1_3#_10'), 'Digit separators in character codes');
+  CheckTokensEqual([tkCharCode, tkCharCode], GetTokens('#1_3#_10'), 'Digit separators in character codes');
 
   // Like Delphi, the exponent must start with a digit
   CheckTokensEqual([tkNumber, tkIdentifier], GetTokens('1E_5'), 'Digit separator right after the exponent');
@@ -1148,7 +1148,7 @@ var
 begin
   CheckTokensEqual(
       [tkIdentifier, tkAssign, tkInteger, tkAnd, tkInteger, tkSemiColon],
-      GetTokensNoJunk('a := %1010_0101 and %1;'),
+      GetSignificantTokens('a := %1010_0101 and %1;'),
       'Binary numbers in an expression');
 
   S := '%1010';
@@ -1169,7 +1169,7 @@ var
 begin
   CheckTokensEqual(
       [tkIdentifier, tkAssign, tkNumber, tkPoint, tkIdentifier, tkSemiColon],
-      GetTokensNoJunk('S := 1.ToString;'),
+      GetSignificantTokens('S := 1.ToString;'),
       'Method call on an integer literal');
 
   S := '1.ToString';
@@ -1200,7 +1200,7 @@ begin
   CheckTokensEqual([tkFloat, tkSymbol, tkIdentifier], GetTokens('1.&ToString'), 'Point before an ampersand');
   CheckTokensEqual([tkFloat, tkIdentifier], GetTokens('1.' + #$00C4), 'Point before a non-ASCII letter');
   CheckTokensEqual([tkFloat, tkInteger], GetTokens('1.$5'), 'Point before a hexadecimal number');
-  CheckTokensEqual([tkFloat, tkAsciiChar], GetTokens('1.#5'), 'Point before a character code');
+  CheckTokensEqual([tkFloat, tkCharCode], GetTokens('1.#5'), 'Point before a character code');
 end;
 
 procedure TestTPasLexerAdditional.TestAsmDoubleQuotedStrings;
@@ -1210,7 +1210,7 @@ var
 begin
   // System.AnsiStrings.pas: the single quote inside the double quotes does not start a string
   S := 'asm' + sLineBreak + '  CMP AL,"''"  // quote' + sLineBreak + 'end;';
-  CheckTokensEqual([tkAsm, tkIdentifier, tkIdentifier, tkComma, tkString, tkEnd, tkSemiColon], GetTokensNoJunk(S),
+  CheckTokensEqual([tkAsm, tkIdentifier, tkIdentifier, tkComma, tkString, tkEnd, tkSemiColon], GetSignificantTokens(S),
       'Double-quoted single quote');
   FPasLexer.SetData(S);
   FPasLexer.NextTokenWithKind(tkString);
@@ -1222,18 +1222,18 @@ begin
   // Comment openers and brackets inside double quotes are text of the string
   CheckTokensEqual(
       [tkAsm, tkIdentifier, tkString, tkComma, tkString, tkComma, tkString, tkComma, tkString, tkComma, tkString, tkEnd],
-      GetTokensNoJunk('asm DB "a''b", "", "{", "(*", "//" end'),
+      GetSignificantTokens('asm DB "a''b", "", "{", "(*", "//" end'),
       'Double-quoted strings with quotes and comment openers');
   State := FPasLexer.LexerState;
   CheckTrue(State.CommentState = csNo, 'Comment state after the block');
   CheckEquals(0, State.Counters.RoundCount, 'Round brackets after the block');
 
   // Like Delphi, there are no escapes: "a""b" is two strings
-  CheckTokensEqual([tkAsm, tkIdentifier, tkString, tkString, tkEnd], GetTokensNoJunk('asm DB "a""b" end'),
+  CheckTokensEqual([tkAsm, tkIdentifier, tkString, tkString, tkEnd], GetSignificantTokens('asm DB "a""b" end'),
       'Doubled double quote');
   CheckTokensEqual([tkAsm, tkIdentifier, tkUnterminatedString, tkEnd, tkSemiColon],
-      GetTokensNoJunk('asm DB "abc' + sLineBreak + 'end;'), 'Double-quoted string ends at the line end');
-  CheckTokensEqual([tkAsm, tkIdentifier, tkString, tkEnd], GetTokensNoJunk('asm DB ''a"b'' end'),
+      GetSignificantTokens('asm DB "abc' + sLineBreak + 'end;'), 'Double-quoted string ends at the line end');
+  CheckTokensEqual([tkAsm, tkIdentifier, tkString, tkEnd], GetSignificantTokens('asm DB ''a"b'' end'),
       'Single-quoted string with a double quote inside an asm block');
 
   // Outside asm blocks a double quote stays a symbol
@@ -1241,7 +1241,7 @@ begin
   CheckTokensEqual(
       [tkBegin, tkAsm, tkIdentifier, tkIdentifier, tkComma, tkString, tkEnd, tkSemiColon, tkIdentifier, tkAssign,
       tkSymbol, tkIdentifier, tkSymbol, tkSemiColon, tkEnd, tkSemiColon],
-      GetTokensNoJunk('begin asm CMP AL,"''" end; S := "x"; end;'),
+      GetSignificantTokens('begin asm CMP AL,"''" end; S := "x"; end;'),
       'Double quotes after an asm statement');
 end;
 
@@ -1262,12 +1262,12 @@ begin
   CheckTokensEqual(
       [tkAsm, tkIdentifier, tkAddressSymbol, tkAddressSymbol, tkEnd, tkAddressSymbol, tkAddressSymbol, tkEnd, tkColon,
       tkIdentifier, tkIdentifier, tkComma, tkString, tkEnd],
-      GetTokensNoJunk('asm JMP @@END' + sLineBreak + '@@END: CMP AL,"x"' + sLineBreak + 'end'),
+      GetSignificantTokens('asm JMP @@END' + sLineBreak + '@@END: CMP AL,"x"' + sLineBreak + 'end'),
       'Label named end inside an asm block');
 
   // '&asm' is an identifier
   CheckTokensEqual([tkSymbol, tkAsm, tkAssign, tkSymbol, tkIdentifier, tkSymbol, tkSemiColon],
-      GetTokensNoJunk('&asm := "x";'), 'Escaped asm');
+      GetSignificantTokens('&asm := "x";'), 'Escaped asm');
   CheckFalse(FPasLexer.LexerState.IsAsmBlock, 'After an escaped asm');
 
   // The flag is a part of the lexer state
@@ -1277,7 +1277,7 @@ begin
   FPasLexer.NextTokenWithKind(tkEnd);
   FPasLexer.LexerState := State;
   CheckTrue(FPasLexer.LexerState.IsAsmBlock, 'Restored lexer state');
-  FPasLexer.NextTokenNoJunk;
+  FPasLexer.NextSignificantToken;
   CheckTokenAt(tkString, '"a"', 1, 5, 'BASM string after the restored state');
   S := '"a"';
   FPasLexer.SetData(S);

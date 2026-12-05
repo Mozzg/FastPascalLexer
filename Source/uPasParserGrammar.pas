@@ -241,7 +241,7 @@ type
     function ParseStructureMember(AStructureKind: TStructureKind): Boolean;
     // Parses the main block of a program, library or unit, which ends with "end."
     procedure ParseMainBlock;
-    procedure ParseModuleEnd;
+    procedure ParseUnitEnd;
   public
     class constructor ClassCreate;
 
@@ -692,10 +692,10 @@ type
     property Directive: TTokenKind read FDirective;
   end;
 
-  // Heading of a procedure, function, constructor, destructor or operator with its directives. Alone it is a
+  // Header of a procedure, function, constructor, destructor or operator with its directives. Alone it is a
   // declaration (interface section, class member, forward or external routine), in TRoutineLexemeNode it is the
-  // heading of an implementation.
-  TRoutineHeadingLexemeNode = class(TBaseLexemeNode)
+  // header of an implementation.
+  TRoutineHeaderLexemeNode = class(TBaseLexemeNode)
   private
     FRoutineKind: TTokenKind;
     FName: string;
@@ -721,16 +721,16 @@ type
     property IsMethodResolution: Boolean read FIsMethodResolution;
   end;
 
-  // Routine of an implementation section or a nested routine: heading, local declarations and body
+  // Routine of an implementation section or a nested routine: header, local declarations and body
   TRoutineLexemeNode = class(TBaseLexemeNode)
   private
-    FHeading: TRoutineHeadingLexemeNode;
+    FHeader: TRoutineHeaderLexemeNode;
     FBody: TBaseLexemeNode;
   protected
     function GetNodeType: TLexemeType; override;
     procedure InternalParseItself; override;
   public
-    property Heading: TRoutineHeadingLexemeNode read FHeading;
+    property Header: TRoutineHeaderLexemeNode read FHeader;
     // Block begin..end or asm..end; nil for forward and external routines
     property Body: TBaseLexemeNode read FBody;
   end;
@@ -836,7 +836,7 @@ type
     function GetNodeType: TLexemeType; override;
     procedure InternalParseItself; override;
   public
-    // Main block of a module, it ends with "end."
+    // Main block of a unit, it ends with "end."
     property IsMainBlock: Boolean read FIsMainBlock;
   end;
 
@@ -984,7 +984,7 @@ type
     procedure InternalParseItself; override;
   end;
 
-  { Modules and sections }
+  { Units and sections }
 
   // Clause uses, or requires and contains of a package
   TUsesClauseLexemeNode = class(TBaseLexemeNode)
@@ -998,14 +998,14 @@ type
   // Unit in a uses clause: System.SysUtils, uMain in 'uMain.pas'
   TUsesItemLexemeNode = class(TBaseLexemeNode)
   private
-    FModuleName: string;
+    FName: string;
     FFileName: string;
   protected
     function GetNodeType: TLexemeType; override;
     function GetLexemeDetails: string; override;
     procedure InternalParseItself; override;
   public
-    property ModuleName: string read FModuleName;
+    property Name: string read FName;
     // File name after "in" with the quotes, empty without it
     property FileName: string read FFileName;
   end;
@@ -1034,24 +1034,24 @@ type
     procedure InternalParseItself; override;
   end;
 
-  // Base class of the modules: units, programs, libraries and packages
-  TModuleLexemeNode = class abstract(TBaseLexemeNode)
+  // Base class of the units: .pas units, programs, libraries and packages
+  TUnitLexemeNode = class abstract(TBaseLexemeNode)
   private
-    FModuleName: string;
+    FName: string;
   protected
     function GetLexemeDetails: string; override;
   public
-    property ModuleName: string read FModuleName;
+    property Name: string read FName;
   end;
 
-  TUnitLexemeNode = class(TModuleLexemeNode)
+  TPasUnitLexemeNode = class(TUnitLexemeNode)
   protected
     function GetNodeType: TLexemeType; override;
     procedure InternalParseItself; override;
   end;
 
   // Program, also the base of a library that has the same structure
-  TProgramLexemeNode = class(TModuleLexemeNode)
+  TProgramLexemeNode = class(TUnitLexemeNode)
   protected
     function GetNodeType: TLexemeType; override;
     procedure InternalParseItself; override;
@@ -1062,13 +1062,13 @@ type
     function GetNodeType: TLexemeType; override;
   end;
 
-  TPackageLexemeNode = class(TModuleLexemeNode)
+  TPackageLexemeNode = class(TUnitLexemeNode)
   protected
     function GetNodeType: TLexemeType; override;
     procedure InternalParseItself; override;
   end;
 
-  // Root of the lexeme tree. It owns the cursor and covers all parsed states, also those after the end of the module.
+  // Root of the lexeme tree. It owns the cursor and covers all parsed states, also those after the end of the unit.
   TRootLexemeNode = class(TBaseLexemeNode)
   protected
     function GetNodeType: TLexemeType; override;
@@ -1104,7 +1104,7 @@ const
   // Tokens that continue a designator after a literal or a parenthesized expression
   DESIGNATOR_SELECTOR_TOKENS = [tkPoint, tkSquareOpen, tkRoundOpen, tkPointerSymbol];
   // Tokens that can make up the bound of a subrange type
-  SUBRANGE_BOUND_TOKENS = IDENTIFIER_TOKENS + [tkNumber, tkInteger, tkFloat, tkString, tkAsciiChar, tkPoint, tkPlus,
+  SUBRANGE_BOUND_TOKENS = IDENTIFIER_TOKENS + [tkNumber, tkInteger, tkFloat, tkString, tkCharCode, tkPoint, tkPlus,
       tkMinus, tkStar, tkSlash, tkDiv, tkMod, tkShl, tkShr, tkAnd, tkOr, tkXor, tkNot];
   // Tokens that can make up the generic arguments
   GENERIC_ARGUMENT_TOKENS = IDENTIFIER_TOKENS + [tkString, tkPoint, tkComma, tkLower, tkGreater, tkArray, tkOf];
@@ -1144,7 +1144,7 @@ begin
   SetLength(FSignificantIndexes, FStatesCount);
   FSignificantCount := 0;
   for i := 0 to FStatesCount - 1 do
-    if not (FStates^[i].CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS) then
+    if not (FStates^[i].CurrentToken in INSIGNIFICANT_TOKENS) then
     begin
       FSignificantIndexes[FSignificantCount] := i;
       Inc(FSignificantCount);
@@ -1764,7 +1764,7 @@ begin
   case PeekToken of
     tkNot, tkMinus, tkPlus, tkAddressSymbol:
       Result := ParseChild(TUnaryExpressionLexemeNode);
-    tkNumber, tkInteger, tkFloat, tkAsciiChar, tkNil, tkPointerSymbol:
+    tkNumber, tkInteger, tkFloat, tkCharCode, tkNil, tkPointerSymbol:
       Result := ParseChild(TLiteralLexemeNode);
     tkRoundOpen:
       Result := ParseChild(TParenthesizedExpressionLexemeNode);
@@ -1941,10 +1941,10 @@ begin
   begin
     Offset := SkipAttributesOffset;
     Token := PeekToken(Offset);
-    if (Token in METHOD_TOKENS) or ((Token = tkClass) and (PeekToken(Offset + 1) in METHOD_TOKENS)) then
+    if (Token in ROUTINE_TOKENS) or ((Token = tkClass) and (PeekToken(Offset + 1) in ROUTINE_TOKENS)) then
     begin
       if AContext = dcInterface then
-        ParseChild(TRoutineHeadingLexemeNode)
+        ParseChild(TRoutineHeaderLexemeNode)
       else
         ParseChild(TRoutineLexemeNode);
       Continue;
@@ -1981,7 +1981,7 @@ begin
 
   case Token of
     tkProcedure, tkFunction, tkConstructor, tkDestructor:
-      ParseChild(TRoutineHeadingLexemeNode);
+      ParseChild(TRoutineHeaderLexemeNode);
     tkProperty:
       ParseChild(TPropertyLexemeNode);
     tkConst:
@@ -1999,7 +1999,7 @@ begin
   else
     // Operators are always class operators; "Operator" alone is a field name
     if (Token = tkOperator) and (PeekToken(Offset) = tkClass) then
-      ParseChild(TRoutineHeadingLexemeNode)
+      ParseChild(TRoutineHeaderLexemeNode)
     else if (PeekToken(Offset) <> tkClass) and IsIdentifier(Offset)
         and (PeekToken(GetIdentifierEndOffset(Offset)) in [tkColon, tkComma])
     then
@@ -2018,7 +2018,7 @@ begin
   Block.ParseItself;
 end;
 
-procedure TBaseLexemeNode.ParseModuleEnd;
+procedure TBaseLexemeNode.ParseUnitEnd;
 begin
   if AcceptToken(tkUnitEnd) then
     Exit;
@@ -2070,7 +2070,7 @@ begin
       end;
     end;
 
-    if not (FCursor.States^[StateIndex].CurrentToken in DIRECTIVE_INSIGNIFICANT_TOKENS) then
+    if not (FCursor.States^[StateIndex].CurrentToken in INSIGNIFICANT_TOKENS) then
     begin
       Result[ResultCount] := StateIndex;
       Inc(ResultCount);
@@ -2316,11 +2316,11 @@ procedure TLiteralLexemeNode.InternalParseItself;
 begin
   FLiteralToken := PeekToken;
   case FLiteralToken of
-    tkString, tkAsciiChar:
+    tkString, tkCharCode:
     begin
       // Quoted strings and control characters written together make up one character string: #13#10'Text'#0
       NextToken;
-      while ((PeekToken = tkAsciiChar) or IsStringLiteral) and (FCursor.GetStateIndex = FCursor.LastStateIndex + 1) do
+      while ((PeekToken = tkCharCode) or IsStringLiteral) and (FCursor.GetStateIndex = FCursor.LastStateIndex + 1) do
         NextToken;
     end;
     tkPointerSymbol, tkSymbol:
@@ -3116,9 +3116,9 @@ begin
   end;
 end;
 
-{ TRoutineHeadingLexemeNode }
+{ TRoutineHeaderLexemeNode }
 
-procedure TRoutineHeadingLexemeNode.ParseName;
+procedure TRoutineHeaderLexemeNode.ParseName;
 begin
   // Names of operators are keywords sometimes: class operator In(...)
   FName := ExpectIdentifier(FRoutineKind = tkOperator);
@@ -3134,23 +3134,23 @@ begin
   end;
 end;
 
-function TRoutineHeadingLexemeNode.GetNodeType: TLexemeType;
+function TRoutineHeaderLexemeNode.GetNodeType: TLexemeType;
 begin
-  Result := ltRoutineHeading;
+  Result := ltRoutineHeader;
 end;
 
-function TRoutineHeadingLexemeNode.GetLexemeDetails: string;
+function TRoutineHeaderLexemeNode.GetLexemeDetails: string;
 begin
   Result := Format(ROUTINE_DETAILS_FORMAT, [FTokenWords[FRoutineKind], FName]);
 end;
 
-procedure TRoutineHeadingLexemeNode.InternalParseItself;
+procedure TRoutineHeaderLexemeNode.InternalParseItself;
 var
   Directive: TRoutineDirectiveLexemeNode;
 begin
   ParseAttributes;
   FIsClassMethod := AcceptToken(tkClass);
-  if not (PeekToken in METHOD_TOKENS) then
+  if not (PeekToken in ROUTINE_TOKENS) then
     raise CreateUnexpectedError(EMESSAGE_EXPECTED_ROUTINE);
   FRoutineKind := PeekToken;
   NextToken;
@@ -3198,8 +3198,8 @@ end;
 
 procedure TRoutineLexemeNode.InternalParseItself;
 begin
-  FHeading := TRoutineHeadingLexemeNode(ParseChild(TRoutineHeadingLexemeNode));
-  if FHeading.IsForward or FHeading.IsExternal or FHeading.IsMethodResolution then
+  FHeader := TRoutineHeaderLexemeNode(ParseChild(TRoutineHeaderLexemeNode));
+  if FHeader.IsForward or FHeader.IsExternal or FHeader.IsMethodResolution then
     Exit;
 
   ParseDeclarations(dcLocal);
@@ -3455,7 +3455,7 @@ begin
   if FIsMainBlock then
   begin
     ParseStatementList([tkEnd, tkUnitEnd]);
-    ParseModuleEnd;
+    ParseUnitEnd;
   end
   else
   begin
@@ -3868,12 +3868,12 @@ end;
 
 function TUsesItemLexemeNode.GetLexemeDetails: string;
 begin
-  Result := FModuleName;
+  Result := FName;
 end;
 
 procedure TUsesItemLexemeNode.InternalParseItself;
 begin
-  FModuleName := ParseIdentifier(True).Name;
+  FName := ParseIdentifier(True).Name;
   if AcceptToken(tkIn) then
   begin
     if not IsStringLiteral then
@@ -3945,24 +3945,24 @@ begin
   ParseStatementList([tkEnd, tkUnitEnd]);
 end;
 
-{ TModuleLexemeNode }
-
-function TModuleLexemeNode.GetLexemeDetails: string;
-begin
-  Result := FModuleName;
-end;
-
 { TUnitLexemeNode }
 
-function TUnitLexemeNode.GetNodeType: TLexemeType;
+function TUnitLexemeNode.GetLexemeDetails: string;
 begin
-  Result := ltUnit;
+  Result := FName;
 end;
 
-procedure TUnitLexemeNode.InternalParseItself;
+{ TPasUnitLexemeNode }
+
+function TPasUnitLexemeNode.GetNodeType: TLexemeType;
+begin
+  Result := ltPasUnit;
+end;
+
+procedure TPasUnitLexemeNode.InternalParseItself;
 begin
   ExpectToken(tkUnit);
-  FModuleName := ParseIdentifier(True).Name;
+  FName := ParseIdentifier(True).Name;
   ParsePortabilityDirectives;
   ExpectToken(tkSemiColon);
 
@@ -3985,7 +3985,7 @@ begin
       Exit;
     end;
   end;
-  ParseModuleEnd;
+  ParseUnitEnd;
 end;
 
 { TProgramLexemeNode }
@@ -3999,7 +3999,7 @@ procedure TProgramLexemeNode.InternalParseItself;
 begin
   if not AcceptToken(tkLibrary) then
     ExpectToken(tkProgram);
-  FModuleName := ParseIdentifier(True).Name;
+  FName := ParseIdentifier(True).Name;
   // Parameters of a program: program Foo(Input, Output);
   if AcceptToken(tkRoundOpen) then
   begin
@@ -4019,7 +4019,7 @@ begin
     tkBegin:
       ParseMainBlock;
     tkEnd, tkUnitEnd:
-      ParseModuleEnd;
+      ParseUnitEnd;
   else
     raise CreateUnexpectedError(EMESSAGE_EXPECTED_DECLARATION);
   end;
@@ -4042,14 +4042,14 @@ end;
 procedure TPackageLexemeNode.InternalParseItself;
 begin
   ExpectToken(tkPackage);
-  FModuleName := ParseIdentifier(True).Name;
+  FName := ParseIdentifier(True).Name;
   ExpectToken(tkSemiColon);
 
   if IsWord(tkRequires) then
     ParseChild(TUsesClauseLexemeNode);
   if IsWord(tkContains) then
     ParseChild(TUsesClauseLexemeNode);
-  ParseModuleEnd;
+  ParseUnitEnd;
 end;
 
 { TRootLexemeNode }
@@ -4076,10 +4076,10 @@ end;
 
 procedure TRootLexemeNode.InternalParseItself;
 begin
-  // Everything after the end of the module is ignored, as the compiler does
+  // Everything after the end of the unit is ignored, as the compiler does
   case PeekToken of
     tkUnit:
-      ParseChild(TUnitLexemeNode);
+      ParseChild(TPasUnitLexemeNode);
     tkProgram:
       ParseChild(TProgramLexemeNode);
     tkLibrary:
@@ -4087,7 +4087,7 @@ begin
     tkPackage:
       ParseChild(TPackageLexemeNode);
   else
-    raise CreateUnexpectedError(EMESSAGE_EXPECTED_MODULE);
+    raise CreateUnexpectedError(EMESSAGE_EXPECTED_UNIT);
   end;
 end;
 

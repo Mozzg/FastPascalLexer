@@ -258,7 +258,7 @@ begin
     end;
 
     if (FLexer.LexerState.Counters.RoundCount <> 0) or (FLexer.LexerState.Counters.SquareCount <> 0)
-        or (FLexer.LexerState.Counters.IfDirectiveCount <> 0)
+        or (FLexer.LexerState.Counters.ConditionalDirectiveBlockCount <> 0)
     then
       FWasParseError := True;
   except

@@ -46,16 +46,16 @@ type
   // It reads all tokens of the source with TPasLexer (SourceTokenItem), keeps the tokens of the code compiled when the
   // first branch of every conditional directive is taken, without the compiler directives (ParsedStateItem), and builds
   // the lexeme tree from them (RootLexeme). The tokens of both lists carry the layout data for code style checks: line,
-  // column, whitespace around the token and its place on the line, and the conditional context of the token (level,
-  // directive kind, parsed branch); LineItem describes the lines of the source.
+  // column, whitespace around the token and its place on the line, and the conditional context of the token
+  // (conditional directive level, compiler directive kind, parsed branch); LineItem describes the lines of the source.
   TPasParser = class(TObject)
   private
     FLexer: TPasLexer;
     FDataString: string;
-    // All tokens of the source, including the compiler directives and the inactive conditional branches
+    // All tokens of the source, including the compiler directives and the branches that are not parsed
     FSourceTokens: TLexerStateArray;
     FSourceTokensCount: Integer;
-    // Tokens of the parsed code: without the compiler directives and the inactive conditional branches
+    // Tokens of the parsed code: without the compiler directives and the branches that are not parsed
     FParsedStates: TLexerStateArray;
     FParsedStatesCount: Integer;
     FLines: TArray<TPasLineInfo>;
@@ -73,9 +73,9 @@ type
     // Kind of the compiler directive whose name the lexer reads as ADirectiveToken
     function GetDirectiveKind(ADirectiveToken: TTokenKind): TCompilerDirectiveKind;
     // Fills the conditional context of the compiler directive just read and applies the directive to the open
-    // conditional levels: AParsedLevels has an entry for every open level, True when the code around the level is
-    // parsed; AIsCodeInParsedBranch tells whether the code after the directive is parsed
-    procedure FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+    // conditional directive blocks: AOpenBlocks has an entry for every open block, True when the code around the block
+    // is parsed; AIsCodeInParsedBranch tells whether the code after the directive is parsed
+    procedure FillCompilerDirectiveContext(var AToken: TPasLexerMinimalState; var AOpenBlocks: TArray<Boolean>;
         var AIsCodeInParsedBranch: Boolean);
     // Visual column (0-based) after the character AChar that starts at the visual column AColumn
     function GetNextVisualColumn(AColumn: Integer; AChar: Char): Integer;
@@ -119,24 +119,25 @@ type
     function ParseString(const ADataString: string): Boolean;
     procedure Clear;
 
-    // Comments are returned as indexes of their source tokens. A comment spanning several lines is a comment token on
-    // every line (tkCurlyComment or tkStarParenComment), the line breaks between them are tkCRLFComment tokens and are
-    // not returned. The comments of the lines dropped from the parsed states are found too.
+    // Comments are returned as the source token indexes of their comment tokens, without the ends of lines inside them
+    // (tkCommentLineBreak): a comment spanning several lines gives a tkCurlyComment or tkStarParenComment token on every
+    // line. The comments of the lines dropped from the parsed states are found too.
 
-    // Source token indexes of the comments from AFirstIndex to ALastIndex of the source tokens
+    // Source token indexes of the comment tokens from AFirstIndex to ALastIndex of the source tokens
     function GetCommentsBetween(AFirstIndex, ALastIndex: Integer): TArray<Integer>;
-    // Comments on the lines right above ANode: the lines that hold only comments, without a blank line between them
-    // and the node. Empty when the node does not start its line. A comment started after code on its line is not taken.
+    // Comment tokens on the lines right above ANode: the lines that hold only comments, without a blank line between
+    // them and the node. Empty when the node does not start its line. A comment started after code on its line is not
+    // taken.
     function GetCommentsAbove(ANode: TBaseLexemeNode): TArray<Integer>;
-    // Comment at the end of the last line of ANode: after the node and an optional ';' or ',', followed by nothing but
-    // comments up to the end of the line; -1 if there is none
+    // First comment token at the end of the last line of ANode: after the node and an optional ';' or ',', followed by
+    // nothing but comments up to the end of the line; -1 if there is none
     function GetTrailingComment(ANode: TBaseLexemeNode): Integer;
-    // Comments between the heading of ARoutine and its first local section or its body; empty for a routine without a
-    // body (forward, external)
-    function GetRoutineHeadingComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
+    // Comment tokens between the header of ARoutine and its first local section or its body; empty for a routine without
+    // a body (forward, external)
+    function GetRoutineHeaderComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
 
     property DataString: string read FDataString;
-    // All tokens of the source, including the compiler directives and the inactive conditional branches
+    // All tokens of the source, including the compiler directives and the branches that are not parsed
     property SourceTokenCount: Integer read GetSourceTokenCount;
     property SourceTokenItem[AIndex: Integer]: TPasLexerMinimalState read GetSourceTokenItem;
     // Tokens of the parsed code, the lexeme nodes refer to them
@@ -200,9 +201,9 @@ const
   // Whitespace characters, the same as for tkSpace of the lexer
   WHITESPACE_CHARS = [#1..#9, #11..#12, #14..#32];
   // Tokens that are not content of a line for the layout fields
-  LINE_LAYOUT_TOKENS = [tkSpace, tkCRLF, tkCRLFComment];
+  LINE_LAYOUT_TOKENS = [tkSpace, tkLineBreak, tkCommentLineBreak];
   // Tokens of the comment text: a comment spanning several lines is one of them on every line
-  COMMENT_PART_TOKENS = [tkCurlyComment, tkSingleLineComment, tkStarParenComment];
+  COMMENT_TEXT_TOKENS = [tkCurlyComment, tkSingleLineComment, tkStarParenComment];
 
 { TPasParser }
 
@@ -253,7 +254,7 @@ procedure TPasParser.ReadSourceTokens;
 var
   Capacity: Integer;
   IsCodeInParsedBranch: Boolean;
-  ParsedLevels: TArray<Boolean>;
+  OpenBlocks: TArray<Boolean>;
   Token: PPasLexerMinimalState;
 begin
   Capacity := Max(Trunc(Length(FDataString) / SIZE_TOKEN_RATIO), MIN_TOKEN_CAPACITY);
@@ -275,10 +276,10 @@ begin
       Token^.FillFromLexer(FLexer);
       Token^.SourceTokenIndex := FSourceTokensCount;
       if FLexer.TokenID = tkCompilerDirective then
-        FillDirectiveContext(Token^, ParsedLevels, IsCodeInParsedBranch)
+        FillCompilerDirectiveContext(Token^, OpenBlocks, IsCodeInParsedBranch)
       else
       begin
-        Token^.IfDepth := FLexer.LexerState.Counters.IfDirectiveCount;
+        Token^.ConditionalDirectiveLevel := FLexer.LexerState.Counters.ConditionalDirectiveBlockCount;
         Token^.IsInParsedBranch := IsCodeInParsedBranch;
       end;
       Inc(FSourceTokensCount);
@@ -306,42 +307,43 @@ begin
   end;
 end;
 
-procedure TPasParser.FillDirectiveContext(var AToken: TPasLexerMinimalState; var AParsedLevels: TArray<Boolean>;
+procedure TPasParser.FillCompilerDirectiveContext(var AToken: TPasLexerMinimalState; var AOpenBlocks: TArray<Boolean>;
     var AIsCodeInParsedBranch: Boolean);
 var
-  Depth: Integer;
+  Level: Integer;
 begin
-  // Only the first branch of every level is parsed. A conditional directive gets the level it belongs to: {$IF...} the
-  // level it opens, {$ENDIF} the level it closes; it is in the parsed branch when the code around its level is parsed.
-  AToken.DirectiveKind := GetDirectiveKind(FLexer.LexerState.DirectiveToken);
-  Depth := Length(AParsedLevels);
-  // With IgnoreCompilerDirectiveChecks the lexer skips a directive that matches no open level
-  if (Depth = 0) and (AToken.DirectiveKind in [cdkElseIf, cdkElse, cdkEndIf]) then
-    AToken.DirectiveKind := cdkOther;
+  // Only the first branch of every block is parsed. A conditional directive gets the conditional directive level of
+  // its block: {$IF...} of the block it opens, {$ENDIF} of the block it closes; it is in the parsed branch when the
+  // code around its block is parsed.
+  AToken.CompilerDirectiveKind := GetDirectiveKind(FLexer.LexerState.CompilerDirectiveToken);
+  Level := Length(AOpenBlocks);
+  // With IgnoreCompilerDirectiveChecks the lexer skips a directive that matches no open block
+  if (Level = 0) and (AToken.CompilerDirectiveKind in [cdkElseIf, cdkElse, cdkEndIf]) then
+    AToken.CompilerDirectiveKind := cdkOther;
 
-  case AToken.DirectiveKind of
+  case AToken.CompilerDirectiveKind of
     cdkIf:
     begin
-      SetLength(AParsedLevels, Depth + 1);
-      AParsedLevels[Depth] := AIsCodeInParsedBranch;
-      AToken.IfDepth := Depth + 1;
+      SetLength(AOpenBlocks, Level + 1);
+      AOpenBlocks[Level] := AIsCodeInParsedBranch;
+      AToken.ConditionalDirectiveLevel := Level + 1;
       AToken.IsInParsedBranch := AIsCodeInParsedBranch;
     end;
     cdkElseIf, cdkElse:
     begin
-      AToken.IfDepth := Depth;
-      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
+      AToken.ConditionalDirectiveLevel := Level;
+      AToken.IsInParsedBranch := AOpenBlocks[Level - 1];
       AIsCodeInParsedBranch := False;
     end;
     cdkEndIf:
     begin
-      AToken.IfDepth := Depth;
-      AToken.IsInParsedBranch := AParsedLevels[Depth - 1];
-      AIsCodeInParsedBranch := AParsedLevels[Depth - 1];
-      SetLength(AParsedLevels, Depth - 1);
+      AToken.ConditionalDirectiveLevel := Level;
+      AToken.IsInParsedBranch := AOpenBlocks[Level - 1];
+      AIsCodeInParsedBranch := AOpenBlocks[Level - 1];
+      SetLength(AOpenBlocks, Level - 1);
     end;
   else
-    AToken.IfDepth := Depth;
+    AToken.ConditionalDirectiveLevel := Level;
     AToken.IsInParsedBranch := AIsCodeInParsedBranch;
   end;
 end;
@@ -406,7 +408,8 @@ begin
     end;
     FLines[i].Indent := Indent;
     FLines[i].VisualIndent := VisualIndent;
-    FLines[i].IsBlank := Indent = FLines[i].LineLength;
+    // Set by FillLayout, which knows the tokens of the line
+    FLines[i].IsBlank := False;
     FLines[i].FirstTokenIndex := -1;
     FLines[i].LastTokenIndex := -1;
   end;
@@ -437,8 +440,14 @@ begin
       Inc(LineIndex);
     Token^.CurrentLine := LineIndex + 1;
     Token^.CurrentLineStartPos := FLines[LineIndex].StartPos;
+    // A line on which no token starts is inside a multi-line directive and stays not blank. A line inside a comment
+    // starts right after a tkCommentLineBreak and is not blank either, even with whitespace only.
     if FLines[LineIndex].FirstTokenIndex < 0 then
+    begin
       FLines[LineIndex].FirstTokenIndex := i;
+      FLines[LineIndex].IsBlank := (FLines[LineIndex].Indent = FLines[LineIndex].LineLength)
+          and not ((i > 0) and (FSourceTokens[i - 1].CurrentToken = tkCommentLineBreak));
+    end;
     FLines[LineIndex].LastTokenIndex := i;
 
     // The visual column goes on from the previous token of the line, so every character is passed once
@@ -496,7 +505,7 @@ begin
   for i := 0 to FSourceTokensCount - 1 do
   begin
     Token := @FSourceTokens[i];
-    if Token^.IsInParsedBranch and (Token^.DirectiveKind = cdkNone) then
+    if Token^.IsInParsedBranch and (Token^.CompilerDirectiveKind = cdkNone) then
     begin
       Token^.ParsedStateIndex := FParsedStatesCount;
       FParsedStates[FParsedStatesCount] := Token^;
@@ -507,7 +516,7 @@ begin
     else
       LineHasRemovedTokens := True;
 
-    if Token^.CurrentToken in [tkCRLF, tkCRLFComment] then
+    if Token^.CurrentToken in [tkLineBreak, tkCommentLineBreak] then
     begin
       // A line that held only removed tokens, whitespace and comments is dropped completely
       if LineHasRemovedTokens and not LineHasCode then
@@ -586,9 +595,9 @@ begin
     Exit;
 
   for i := FLines[ALineIndex].FirstTokenIndex to FLines[ALineIndex].LastTokenIndex do
-    if FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS + [tkCRLFComment] then
+    if FSourceTokens[i].CurrentToken in COMMENT_TEXT_TOKENS + [tkCommentLineBreak] then
       Result := True
-    else if not (FSourceTokens[i].CurrentToken in [tkSpace, tkCRLF]) then
+    else if not (FSourceTokens[i].CurrentToken in [tkSpace, tkLineBreak]) then
       Exit(False);
 end;
 
@@ -598,7 +607,7 @@ var
 begin
   // The text of a comment is one token on every line: there is no whitespace token between the line break and it
   FirstIndex := FLines[ALineIndex].FirstTokenIndex;
-  Result := (FirstIndex > 0) and (FSourceTokens[FirstIndex - 1].CurrentToken = tkCRLFComment);
+  Result := (FirstIndex > 0) and (FSourceTokens[FirstIndex - 1].CurrentToken = tkCommentLineBreak);
 end;
 
 procedure TPasParser.AddError(ALineNumber, ALinePosition: Integer; const AMessage: string);
@@ -874,7 +883,7 @@ begin
   SetLength(Result, Max(ALastIndex - AFirstIndex + 1, 0));
   ResultCount := 0;
   for i := AFirstIndex to ALastIndex do
-    if FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS then
+    if FSourceTokens[i].CurrentToken in COMMENT_TEXT_TOKENS then
     begin
       Result[ResultCount] := i;
       Inc(ResultCount);
@@ -920,31 +929,31 @@ begin
     while (i < FSourceTokensCount) and (FSourceTokens[i].CurrentToken = tkSpace) do
       Inc(i);
   end;
-  if (i >= FSourceTokensCount) or not (FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS) then
+  if (i >= FSourceTokensCount) or not (FSourceTokens[i].CurrentToken in COMMENT_TEXT_TOKENS) then
     Exit;
 
   Result := i;
   // Only whitespace and comments may follow it up to the end of the line
   Inc(i);
-  while (i < FSourceTokensCount) and not (FSourceTokens[i].CurrentToken in [tkCRLF, tkCRLFComment]) do
+  while (i < FSourceTokensCount) and not (FSourceTokens[i].CurrentToken in [tkLineBreak, tkCommentLineBreak]) do
   begin
-    if not (FSourceTokens[i].CurrentToken in COMMENT_PART_TOKENS + [tkSpace]) then
+    if not (FSourceTokens[i].CurrentToken in COMMENT_TEXT_TOKENS + [tkSpace]) then
       Exit(-1);
     Inc(i);
   end;
 end;
 
-function TPasParser.GetRoutineHeadingComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
+function TPasParser.GetRoutineHeaderComments(ARoutine: TRoutineLexemeNode): TArray<Integer>;
 var
   NextNode: TBaseLexemeNode;
 begin
   Result := nil;
-  if not (Assigned(ARoutine.Heading) and Assigned(ARoutine.Body)) then
+  if not (Assigned(ARoutine.Header) and Assigned(ARoutine.Body)) then
     Exit;
 
-  // The node after the heading is the first local section or the body
-  NextNode := ARoutine.Heading.NextSibling;
-  Result := GetCommentsBetween(ARoutine.Heading.LastState.SourceTokenIndex + 1, NextNode.FirstState.SourceTokenIndex - 1);
+  // The node after the header is the first local section or the body
+  NextNode := ARoutine.Header.NextSibling;
+  Result := GetCommentsBetween(ARoutine.Header.LastState.SourceTokenIndex + 1, NextNode.FirstState.SourceTokenIndex - 1);
 end;
 
 { TParserParsedStateEnumerator }

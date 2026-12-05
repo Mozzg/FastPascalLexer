@@ -575,7 +575,7 @@ begin
     CheckEquals('Fixed', GetOption(RuleId, 'Mode').DefaultValue, 'Indent mode of ' + RuleId);
     CheckTrue(GetOption(RuleId, 'Mode').IsValidValue('AlignedWithStatement'), 'Aligned with a statement: ' + RuleId);
   end;
-  CheckEquals('0', GetOption('IndentConditionalBlocks', 'Indent').DefaultValue, 'No indent inside {$IFDEF}');
+  CheckEquals('0', GetOption('IndentConditionalDirectiveBlocks', 'Indent').DefaultValue, 'No indent inside {$IFDEF}');
   CheckTrue(GetOption('ContinuationIndent', 'Mode').IsValidValue('AlignedWithExpression'), 'Aligned with an expression');
 
   // One-line blocks and records

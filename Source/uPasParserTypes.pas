@@ -33,8 +33,8 @@ type
   // Kinds of the nodes of the lexeme tree built by TPasParser
   TLexemeType = (
     ltRoot, // always at top
-    // Modules and their sections
-    ltUnit,
+    // Units and their sections
+    ltPasUnit,
     ltProgram,
     ltPackage,
     ltLibrary,
@@ -66,7 +66,7 @@ type
     ltGenericArguments,
     // Routines
     ltRoutine,
-    ltRoutineHeading,
+    ltRoutineHeader,
     ltFormalParameters,
     ltParameter,
     ltRoutineDirective,
@@ -148,10 +148,10 @@ type
   // Kind of a compiler directive token for the conditional compilation
   TCompilerDirectiveKind = (
     cdkNone, // not a compiler directive
-    cdkIf, // {$IF}, {$IFDEF}, {$IFNDEF}, {$IFOPT}: opens a conditional level
+    cdkIf, // {$IF}, {$IFDEF}, {$IFNDEF}, {$IFOPT}: opens a conditional directive block
     cdkElseIf,
     cdkElse,
-    cdkEndIf, // {$ENDIF}, {$IFEND}: closes a conditional level
+    cdkEndIf, // {$ENDIF}, {$IFEND}: closes a conditional directive block
     cdkOther // any other directive: {$R+}, {$DEFINE X}, {$I File.inc}
   );
 
@@ -169,7 +169,7 @@ type
     TokenString: string;
     // Index of the token in TPasParser.SourceTokenItem
     SourceTokenIndex: Integer;
-    // Count of the whitespace characters right before the token; for the first token on a line it is the indentation
+    // Count of the whitespace characters right before the token; for the first token on a line it is the indent
     SpaceBefore: Integer;
     // Count of the whitespace characters right after the token, 0 before a line break
     SpaceAfter: Integer;
@@ -179,13 +179,13 @@ type
     IsLastOnLine: Boolean;
     // Column of the first character of the token, 1-based, with the tabs expanded to TPasParser.TabWidth
     VisualColumn: Integer;
-    // Count of the conditional levels ({$IF...} up to {$ENDIF}) open at the token. A conditional directive gets the
-    // level it belongs to: {$IFDEF}, {$ELSE} and {$ENDIF} of an outer level have 1, the code between them too.
-    IfDepth: Integer;
+    // Count of the conditional directive blocks ({$IF...} up to {$ENDIF}) open at the token. A conditional directive
+    // gets the level of its block: {$IFDEF}, {$ELSE} and {$ENDIF} of an outer block have 1, the code between them too.
+    ConditionalDirectiveLevel: Integer;
     // Kind of a compiler directive token, cdkNone for the other tokens
-    DirectiveKind: TCompilerDirectiveKind;
-    // The token is in the first branch of every conditional level around it: the code that TPasParser parses. For a
-    // conditional directive only the enclosing levels are checked, not the level of the directive itself.
+    CompilerDirectiveKind: TCompilerDirectiveKind;
+    // The token is in the first branch of every conditional directive block around it: the code that TPasParser parses.
+    // For a conditional directive only the enclosing blocks are checked, not the block of the directive itself.
     IsInParsedBranch: Boolean;
     // Index of the token in TPasParser.ParsedStateItem, -1 if it is not parsed: a compiler directive, a token of another
     // branch than the first one, or a token of a line dropped from the parsed states
@@ -219,14 +219,14 @@ type
     FirstTokenIndex: Integer;
     // Index of the last source token that starts on the line (usually its line break), -1 if none
     LastTokenIndex: Integer;
-    // The line contains only whitespace
+    // The line contains only whitespace and is not inside a comment or a multi-line compiler directive
     IsBlank: Boolean;
   end;
 
 const
   LEXEME_NAMES: array[TLexemeType] of string = (
     'ltRoot',
-    'ltUnit',
+    'ltPasUnit',
     'ltProgram',
     'ltPackage',
     'ltLibrary',
@@ -256,7 +256,7 @@ const
     'ltGenericParameters',
     'ltGenericArguments',
     'ltRoutine',
-    'ltRoutineHeading',
+    'ltRoutineHeader',
     'ltFormalParameters',
     'ltParameter',
     'ltRoutineDirective',
@@ -318,7 +318,7 @@ const
   );
 
   // Node kinds grouped for code style checks
-  MODULE_LEXEMES: TLexemeTypeSet = [ltUnit, ltProgram, ltPackage, ltLibrary];
+  UNIT_LEXEMES: TLexemeTypeSet = [ltPasUnit, ltProgram, ltPackage, ltLibrary];
   DECLARATION_SECTION_LEXEMES: TLexemeTypeSet = [ltLabelSection, ltConstSection, ltResourceStringSection, ltTypeSection,
       ltVarSection, ltThreadVarSection, ltExports];
   TYPE_LEXEMES: TLexemeTypeSet = [ltTypeIdentifier, ltSubrangeType, ltEnumType, ltSetType, ltArrayType, ltFileType,
@@ -347,8 +347,8 @@ begin
   IsFirstOnLine := False;
   IsLastOnLine := False;
   VisualColumn := 0;
-  IfDepth := 0;
-  DirectiveKind := cdkNone;
+  ConditionalDirectiveLevel := 0;
+  CompilerDirectiveKind := cdkNone;
   IsInParsedBranch := False;
   ParsedStateIndex := -1;
 end;

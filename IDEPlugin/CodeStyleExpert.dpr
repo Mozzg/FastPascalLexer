@@ -1,5 +1,5 @@
 // Test IDE plugin (DLL expert) for the code style feature of Delphi IDE Code Expert (DICE): after every compilation it
-// checks the code style of the project modules with TPasParser and adds the issues to the Build tab of the message view.
+// checks the code style of the project units with TPasParser and adds the issues to the Build tab of the message view.
 // See README.md for the structure, the installation and the move of the feature to DICE.
 library CodeStyleExpert;
 

@@ -87,7 +87,7 @@ resourcestring
   EMESSAGE_GRAMMAR_TOKEN_DESCRIPTION = '%s "%s"';
 
   // Descriptions of the expected grammar elements for EMESSAGE_GRAMMAR_UNEXPECTED_TOKEN
-  EMESSAGE_EXPECTED_MODULE = 'unit, program, library or package';
+  EMESSAGE_EXPECTED_UNIT = 'unit, program, library or package';
   EMESSAGE_EXPECTED_DECLARATION = 'declaration';
   EMESSAGE_EXPECTED_IDENTIFIER = 'identifier';
   EMESSAGE_EXPECTED_TYPE = 'type';

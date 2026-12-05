@@ -2,7 +2,7 @@
 
 Test IDE plugin (DLL expert for RAD Studio / Delphi 11) for the code style feature of
 Delphi IDE Code Expert (DICE, `C:\RADStudioProjects\Evgeny\Delphi-IDE-Code-Expert`).
-After every compilation of a project it checks the code style of the project modules with
+After every compilation of a project it checks the code style of the project units with
 `TPasParser` and adds the issues to the Build tab of the message view, like the compiler messages:
 
 ```
@@ -85,7 +85,7 @@ they can be used by unit tests and console tools.
   check box (`ApplyCheckBoxState`), the error is shown and the check box returns to the real state.
   `FinalizeFeature` (unloading of the plugin) disables the feature and so unregisters the notifier.
 - `ProjectCompileStarted` remembers the compile mode, `ProjectCompileFinished` checks the project:
-  its main source (`.dpr`, `.dpk`) and its `.pas` modules. The text is taken from the editor
+  its main source (`.dpr`, `.dpk`) and its `.pas` units. The text is taken from the editor
   buffer when the file is open (also unsaved changes, which the compiler sees too), otherwise from
   the file.
 - Make, Compile and Syntax Check check only the sources that changed after the last check of the
@@ -255,7 +255,7 @@ and add new framework units to `CodeStyleExpert.dpr` and `.dproj`.
 - The check runs in the main thread after the compilation. With the background compilation the
   notification may come from the compiler thread; it is skipped there (`// +++` in
   `uCodeStyleCompileNotifier.pas`).
-- Only the modules listed in the project are checked, not the units found by the search path, and
+- Only the units listed in the project are checked, not the units found by the search path, and
   not include files.
 - Under the first-branch rule of the parser, mutually exclusive `{$IFDEF}` blocks may give a
   syntax error (hint `CS0001`) for valid code.

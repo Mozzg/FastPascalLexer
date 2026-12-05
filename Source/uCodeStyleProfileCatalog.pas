@@ -169,9 +169,9 @@ const
     (Category: 'General'; Id: 'Profile'; Caption: 'Profile name'; WithoutLevel: True;
         Description: 'Name of the profile. Save the profile to a file to share the style with other developers.'),
     (Category: 'General'; Id: 'Scope'; Caption: 'Checked files'; WithoutLevel: True;
-        Description: 'Which modules of a project are checked and how many issues are shown.'),
+        Description: 'Which units of a project are checked and how many issues are shown.'),
     (Category: 'General'; Id: 'Suppression'; Caption: 'Suppression comments'; WithoutLevel: True;
-        Description: 'Comments that switch the check off for a line or for a part of a module, for code that has to be'
+        Description: 'Comments that switch the check off for a line or for a part of a unit, for code that has to be'
         + ' formatted in a special way.'),
     (Category: 'General'; Id: 'Columns'; Caption: 'Tab width in spaces'; WithoutLevel: True;
         Description: 'How many spaces a tab character counts for in the rules that measure lines and indents.'),
@@ -213,7 +213,7 @@ const
         Description: 'How many blank lines separate two declarations of classes, records or interfaces in a type section.'
         + ' When a separator comment stands between them, Blank lines around separator comments decides the gap instead.'),
     (Category: 'BlankLines'; Id: 'BlankLinesBetweenRoutines'; Caption: 'Blank lines between routine implementations';
-        Description: 'How many blank lines separate the implementations of two routines or methods. When a separator comment'
+        Description: 'How many blank lines separate the implementations of two routines. When a separator comment'
         + ' stands between them, Blank lines around separator comments decides the gap instead.'),
     (Category: 'BlankLines'; Id: 'BlankLinesSeparatorComments'; Caption: 'Blank lines around separator comments';
         Template: 'BlankLines';
@@ -264,7 +264,7 @@ const
         + ' they are aligned with the statement written on the line of else.'),
     (Category: 'Indentation'; Id: 'IndentAsm'; Caption: 'Indent of assembler instructions'; Template: 'Indent';
         Description: 'How far the instructions between asm and end are indented, relative to asm.'),
-    (Category: 'Indentation'; Id: 'IndentConditionalBlocks'; Caption: 'Indent of code in conditional compilation blocks';
+    (Category: 'Indentation'; Id: 'IndentConditionalDirectiveBlocks'; Caption: 'Indent of code in conditional directive blocks';
         Level: cslHint; Template: 'Indent';
         Description: 'How far the code between {$IF...}, {$ELSE} and {$ENDIF} is indented in addition to the indent that the'
         + ' other indent rules give it; every nested block adds its indent again. 0: the directives do not change the indent.'
@@ -304,8 +304,7 @@ const
     (Category: 'Indentation'; Id: 'IndentInitialization'; Caption: 'Indent of initialization and finalization'; Template: 'Indent';
         Description: 'How far the statements of initialization and finalization are indented, relative to these words.'),
     (Category: 'Indentation'; Id: 'LayoutWords'; Caption: 'Layout words at the left margin';
-        Description: 'A word that lays out a unit or a project file (unit, interface, uses...) does not start at the beginning'
-        + ' of the line.'),
+        Description: 'A word that lays out a unit (unit, interface, uses...) does not start at the beginning of the line.'),
     (Category: 'Indentation'; Id: 'IndentCompilerDirectives'; Caption: 'Indent of compiler directives';
         Description: 'Where compiler directives on lines of their own start.'),
     (Category: 'Indentation'; Id: 'IndentComments'; Caption: 'Indent of comments';
@@ -369,7 +368,7 @@ const
         Description: 'How many spaces surround the colon of variables, fields, properties and typed constants: Count: Integer.'),
     (Category: 'Punctuation'; Id: 'SpacesColonParameters'; Caption: 'Spaces around the colon of parameters'; Level: cslHint;
         Template: 'Spaces';
-        Description: 'How many spaces surround the colon of the parameters of routines, methods, procedural types and indexed'
+        Description: 'How many spaces surround the colon of the parameters of routines, procedural types and indexed'
         + ' properties: (AIndex: Integer).'),
     (Category: 'Punctuation'; Id: 'SpacesColonResult'; Caption: 'Spaces around the colon of function results'; Level: cslHint;
         Template: 'Spaces';
@@ -400,8 +399,8 @@ const
         + ' interface section, in a class, record or interface type, with forward or external, and of a procedural type.'),
     (Category: 'Punctuation'; Id: 'SpacesImplementationParentheses';
         Caption: 'Spaces at parentheses of parameter lists of implementations'; Level: cslHint; Template: 'Brackets';
-        Description: 'How many spaces are before and inside the parentheses of the parameters in the header of a routine or'
-        + ' method implementation and of an anonymous method.'),
+        Description: 'How many spaces are before and inside the parentheses of the parameters in the header of a routine'
+        + ' implementation and of an anonymous method.'),
     (Category: 'Punctuation'; Id: 'SpacesHeritageParentheses'; Caption: 'Spaces at parentheses of parent types';
         Template: 'Brackets';
         Description: 'How many spaces are before and inside the parentheses of the parent class and the interfaces of a class'
@@ -560,7 +559,7 @@ const
     (Category: 'NamingMembers'; Id: 'NamesNestedRoutines'; Caption: 'Names of nested routines'; Template: 'Naming';
         Description: 'How the routines declared inside other routines are named.'),
     (Category: 'NamingMembers'; Id: 'NamesParameters'; Caption: 'Names of parameters'; Template: 'Naming';
-        Description: 'How the parameters of routines and methods are named.'),
+        Description: 'How the parameters of routines are named.'),
     (Category: 'NamingMembers'; Id: 'PropertyAccessors'; Caption: 'Names of property accessors';
         Description: 'How the methods and fields that read and write a property are named.'),
     // Naming: variables, constants and units
@@ -581,7 +580,7 @@ const
     (Category: 'NamingVariables'; Id: 'NamesResourceStrings'; Caption: 'Names of resource strings'; Template: 'Naming';
         Description: 'How resourcestring constants are named.'),
     (Category: 'NamingVariables'; Id: 'NamesUnits'; Caption: 'Names of units'; Template: 'Naming';
-        Description: 'How units and project files are named.'),
+        Description: 'How units are named.'),
     (Category: 'NamingVariables'; Id: 'FormUnitNames'; Caption: 'Names of the units of forms';
         Description: 'How the unit of a form, frame or data module is named after its class.'),
     (Category: 'NamingVariables'; Id: 'NamesLabels'; Caption: 'Names of goto labels'; Template: 'Naming';
@@ -602,7 +601,7 @@ const
     (Category: 'Statements'; Id: 'SemicolonBeforeEnd'; Caption: 'Semicolon before end';
         Description: 'Whether the last statement of a block ends with a semicolon.'),
     (Category: 'Statements'; Id: 'EmptyParenthesesCalls'; Caption: 'Empty parentheses in calls without arguments';
-        Description: 'Whether a routine or method is called without arguments with empty parentheses: Run(); or Run;'),
+        Description: 'Whether a routine is called without arguments with empty parentheses: Run(); or Run;'),
     (Category: 'Statements'; Id: 'ElseAfterJump'; Caption: 'else after Exit, Break, Continue or raise';
         Description: 'An else branch follows a branch that ends with Exit, Break, Continue or raise: the else is not needed.'),
     (Category: 'Statements'; Id: 'InvertIf'; Caption: 'Short else after a long then';
@@ -663,7 +662,7 @@ const
     (Category: 'Uses'; Id: 'UnitScopeNames'; Caption: 'Unit scope names';
         Description: 'Whether standard units are named with their unit scope: System.SysUtils or SysUtils.'),
     (Category: 'Uses'; Id: 'UnusedUnits'; Caption: 'Unused units in uses clauses';
-        Description: 'A unit is listed that is not needed to compile the module.'),
+        Description: 'A uses clause lists a unit that is not needed to compile the unit.'),
     // Comments
     (Category: 'Comments'; Id: 'CommentStyle'; Caption: 'Comment style';
         Description: 'Which kind of comment is used.'),
@@ -770,7 +769,7 @@ const
     // General
     (Rule: 'Profile'; Name: 'ProfileName'; Caption: 'Profile name'; Kind: cokText; DefaultValue: 'Default'),
     (Rule: 'Scope'; Name: 'ExcludedFiles'; Caption: 'Excluded files'; Kind: cokTextList; DefaultValue: '';
-        Hint: 'File masks of the modules that are not checked, like *_TLB.pas, one per line'),
+        Hint: 'File masks of the units that are not checked, like *_TLB.pas, one per line'),
     (Rule: 'Scope'; Name: 'CheckProjectSource'; Caption: 'Check the project source (.dpr, .dpk)';
         DefaultValue: CODE_STYLE_TRUE),
     (Rule: 'Scope'; Name: 'MaxIssuesPerFile'; Caption: 'Maximum issues shown per file'; Kind: cokInteger;
@@ -854,7 +853,7 @@ const
         + 'initialization;finalization;end.'),
     (Rule: 'LayoutWords'; Name: 'UnitSections'; Caption: 'Also type, const, var and resourcestring of the unit';
         DefaultValue: CODE_STYLE_TRUE),
-    (Rule: 'IndentCompilerDirectives'; Name: 'Position'; Caption: 'Directives start'; Kind: cokChoice;
+    (Rule: 'IndentCompilerDirectives'; Name: 'Position'; Caption: 'Compiler directives start'; Kind: cokChoice;
         DefaultValue: 'Any'; Choices: 'FirstColumn=At the start of the line|Code=At the indent of the code|Any=Any'),
     (Rule: 'IndentComments'; Name: 'Position'; Caption: 'Comments start'; Kind: cokChoice; DefaultValue: 'Code';
         Choices: 'Code=At the indent of the code|Any=Any'),
@@ -1036,7 +1035,7 @@ const
         DefaultValue: '3'; MinValue: 1; MaxValue: 8),
     (Rule: 'NumberLiterals'; Name: 'HexDigitsPerGroup'; Caption: 'Digits between separators in hexadecimal numbers: $FFFF_FFFF';
         Kind: cokInteger; DefaultValue: '4'; MinValue: 1; MaxValue: 8),
-    (Rule: 'CompilerDirectiveCase'; Name: 'Case'; Caption: 'Directive names are written'; Kind: cokChoice;
+    (Rule: 'CompilerDirectiveCase'; Name: 'Case'; Caption: 'Compiler directive names are written'; Kind: cokChoice;
         DefaultValue: 'Upper';
         Choices: 'Upper=UPPERCASE: {$IFDEF}|Lower=lowercase: {$ifdef}|Pascal=PascalCase: {$IfDef}|Any=Any'),
     (Rule: 'CompilerDirectiveStyle'; Name: 'Switches'; Caption: 'Switch directives'; Kind: cokChoice;
@@ -1310,7 +1309,7 @@ const
     (Rule: 'BlankLinesClassComment'; Option: 'LinesAfter'; Value: 'Exactly:1'),
     // Indentation
     (Rule: 'IndentCaseBegin'; Option: 'Indent'; Value: '0'),
-    (Rule: 'IndentConditionalBlocks'; Option: 'Indent'; Value: '0'),
+    (Rule: 'IndentConditionalDirectiveBlocks'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentCaseElse'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentBeginOfStatement'; Option: 'Indent'; Value: '0'),
     (Rule: 'IndentRoutineBody'; Option: 'Indent'; Value: '0'),

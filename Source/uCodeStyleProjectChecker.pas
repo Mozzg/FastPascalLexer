@@ -1,4 +1,4 @@
-// Code style check of the modules of a compiled project, the issues go to the Build tab of the message view
+// Code style check of the units of a compiled project, the issues go to the Build tab of the message view
 unit uCodeStyleProjectChecker;
 
 interface
@@ -66,7 +66,7 @@ var
   Source, CacheKey: string;
   SourceHash, CheckedHash: Integer;
 begin
-  Source := ReadModuleSource(AFileName);
+  Source := ReadUnitSource(AFileName);
   CacheKey := AnsiLowerCase(AProjectFileName + '|' + AFileName);
   SourceHash := THashBobJenkins.GetHashValue(Source);
   if (not ACheckAll) and FSourceHashes.TryGetValue(CacheKey, CheckedHash) and (CheckedHash = SourceHash) then

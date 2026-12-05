@@ -39,7 +39,7 @@ type
     tkAnd,
     tkArray,
     tkAs,
-    tkAsciiChar,
+    tkCharCode,
     tkAsm,
     tkAssembler,
     tkAssign,
@@ -58,8 +58,8 @@ type
     tkConstructor,
     tkContains,
     tkContinue,
-    tkCRLF,
-    tkCRLFComment,
+    tkLineBreak,
+    tkCommentLineBreak,
     tkCurlyComment,
     tkDefault,
     tkDelayed,
@@ -223,7 +223,7 @@ type
   TPasLexerStateCounters = record
     RoundCount: Integer;
     SquareCount: Integer;
-    IfDirectiveCount: Integer;
+    ConditionalDirectiveBlockCount: Integer;
   end;
 
   TIfDirectiveState = (
@@ -257,13 +257,12 @@ const
     tkCurlyComment,
     tkStarParenComment
   );
-  METHOD_TOKENS: TTokenKindSet = [tkProcedure, tkFunction, tkConstructor, tkDestructor, tkOperator];
+  ROUTINE_TOKENS: TTokenKindSet = [tkProcedure, tkFunction, tkConstructor, tkDestructor, tkOperator];
   CONDITIONAL_TOKENS: TTokenKindSet = [tkIfDefDirective, tkIfNDefDirective, tkIfOptDirective, tkElseIfDirective,
       tkEndIfDirective, tkIfEndDirective];
-  INSIGNIFICANT_TOKENS: TTokenKindSet = [tkCurlyComment, tkSingleLineComment, tkStarParenComment, tkCRLF, tkCRLFComment,
-      tkSpace];
-  DIRECTIVE_INSIGNIFICANT_TOKENS: TTokenKindSet = [tkCurlyComment, tkSingleLineComment, tkStarParenComment,
-      tkCompilerDirective, tkCRLF, tkCRLFComment, tkSpace];
+  // Tokens that the grammar skips; all other tokens are significant
+  INSIGNIFICANT_TOKENS: TTokenKindSet = [tkCurlyComment, tkSingleLineComment, tkStarParenComment,
+      tkCompilerDirective, tkLineBreak, tkCommentLineBreak, tkSpace];
 
   DELPHI_KEYWORDS: array[0..DELPHI_KEYWORDS_COUNT - 1] of TKeywordRec = (
     (Word: 'and';            Token: tkAnd), // reserved words start
@@ -409,7 +408,7 @@ const
     'tkAnd',
     'tkArray',
     'tkAs',
-    'tkAsciiChar',
+    'tkCharCode',
     'tkAsm',
     'tkAssembler',
     'tkAssign',
@@ -428,8 +427,8 @@ const
     'tkConstructor',
     'tkContains',
     'tkContinue',
-    'tkCRLF',
-    'tkCRLFComment',
+    'tkLineBreak',
+    'tkCommentLineBreak',
     'tkCurlyComment',
     'tkDefault',
     'tkDelayed',

@@ -52,7 +52,7 @@ const
 
 resourcestring
   SETTINGS_SECTION_NAME = 'Code style';
-  SETTINGS_FEATURE_CHECKBOX_CAPTION = 'Check code style of the compiled modules';
+  SETTINGS_FEATURE_CHECKBOX_CAPTION = 'Check code style of the compiled units';
   SETTINGS_RULE_CHECKBOX_CAPTION = '%s: %s';
   SETTINGS_PROFILE_BUTTON_CAPTION = 'Code style profile...';
   SETTINGS_PROFILE_SUMMARY = 'Profile "%s": %d of %d rules on, %d changed.'
