@@ -17,8 +17,8 @@
 *  Created: 08.08.2026                                                         *
 *  Classes: TLexemeCursor, TBaseLexemeNode and the lexeme nodes                *
 *  Description: Delphi language grammar for pascal parser TPasParser           *
-*  Version: 0.1                                                                *
-*  Last modified: 02.11.2026                                                   *
+*  Version: 0.2                                                                *
+*  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
 *******************************************************************************)

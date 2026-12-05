@@ -140,6 +140,8 @@
         <DCCReference Include="..\Source\uCodeStyleProfile.pas"/>
         <DCCReference Include="..\Source\uCodeStyleProfileCatalog.pas"/>
         <DCCReference Include="..\Source\uCodeStyleRuleListView.pas"/>
+        <DCCReference Include="..\Source\uLexerBenchmark.pas"/>
+        <DCCReference Include="..\Source\uLexerBenchmarkConsts.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

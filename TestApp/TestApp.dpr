@@ -16,7 +16,9 @@ uses
   uCodeStyleConsts in '..\Source\uCodeStyleConsts.pas',
   uCodeStyleProfile in '..\Source\uCodeStyleProfile.pas',
   uCodeStyleProfileCatalog in '..\Source\uCodeStyleProfileCatalog.pas',
-  uCodeStyleRuleListView in '..\Source\uCodeStyleRuleListView.pas';
+  uCodeStyleRuleListView in '..\Source\uCodeStyleRuleListView.pas',
+  uLexerBenchmark in '..\Source\uLexerBenchmark.pas',
+  uLexerBenchmarkConsts in '..\Source\uLexerBenchmarkConsts.pas';
 
 {$R *.res}
 

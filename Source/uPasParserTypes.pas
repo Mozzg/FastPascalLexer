@@ -16,8 +16,8 @@
 *  Author: Pervov Evgeny                                                       *
 *  Created: 11.05.2025                                                         *
 *  Description: Various types for pascal parser TPasParser                     *
-*  Version: 0.2                                                                *
-*  Last modified: 02.11.2026                                                   *
+*  Version: 0.3                                                                *
+*  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
 *******************************************************************************)

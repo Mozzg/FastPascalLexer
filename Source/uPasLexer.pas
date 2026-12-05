@@ -21,8 +21,8 @@
 *  Created: 16.03.2025                                                         *
 *  Class: TPasLexer                                                            *
 *  Description: Very fast pascal tokenizer/lexer                               *
-*  Version: 0.4                                                                *
-*  Last modified: 02.11.2026                                                   *
+*  Version: 0.5                                                                *
+*  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
 *******************************************************************************)

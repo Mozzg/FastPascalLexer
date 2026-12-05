@@ -16,8 +16,8 @@
 *  Author: Pervov Evgeny                                                       *
 *  Created: 10.05.2025                                                         *
 *  Description: Exceptions for TPasLexer and TPasParser classes                *
-*  Version: 0.3                                                                *
-*  Last modified: 02.11.2026                                                   *
+*  Version: 0.4                                                                *
+*  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
 *******************************************************************************)
