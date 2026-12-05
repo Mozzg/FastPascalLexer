@@ -19,9 +19,9 @@
 *                                                                              *
 *  Author: Pervov Evgeny                                                       *
 *  Created: 16.03.2025                                                         *
-*  Class: TPasLexer                                                            *
-*  Description: Very fast pascal tokenizer/lexer                               *
-*  Version: 0.5                                                                *
+*  Classes: TPasLexer, EPasLexerException                                      *
+*  Description: Very fast pascal tokenizer/lexer and its exception class       *
+*  Version: 0.6                                                                *
 *  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
@@ -38,7 +38,7 @@ interface
 
 uses
   System.SysUtils, System.Character,
-  uPasLexerTypes;
+  uPasExceptions, uPasLexerTypes;
 
 type
   TRunProcedure = procedure of object;
@@ -182,10 +182,23 @@ type
     property TokenString: string read GetCurrentToken;
   end;
 
-implementation
+  // Lexer error. Raised with the lexer, it holds the position and the kind of the current token.
+  EPasLexerException = class(EPasBaseException)
+  protected
+    // Set by EPasGrammarParserException from the position of the parsing
+    FLineNumber: Cardinal;
+    FLineCharIndex: Cardinal;
+    FCurrentToken: TTokenKind;
+  public
+    constructor Create(const AMessage: string; ALexer: TPasLexer = nil);
+    constructor CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
 
-uses
-  uPasExceptions;
+    property LineNumber: Cardinal read FLineNumber;
+    property LineCharIndex: Cardinal read FLineCharIndex;
+    property CurrentToken: TTokenKind read FCurrentToken;
+  end;
+
+implementation
 
 { TPasLexerState }
 
@@ -1244,6 +1257,27 @@ begin
   repeat
     Result := NextSignificantToken;
   until (not Result) or (FLexerState.CurrentToken = ATokenKind);
+end;
+
+{ EPasLexerException }
+
+constructor EPasLexerException.Create(const AMessage: string; ALexer: TPasLexer = nil);
+begin
+  if not Assigned(ALexer) then
+    FCurrentToken := tkUnknown
+  else
+  begin
+    FLineNumber := ALexer.LexerState.CurrentLine;
+    FLineCharIndex := ALexer.LexerState.CurrentTokenPos - ALexer.LexerState.CurrentLineStartPos + 1;
+    FCurrentToken := ALexer.LexerState.CurrentToken;
+  end;
+
+  inherited Create(AMessage);
+end;
+
+constructor EPasLexerException.CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
+begin
+  Create(Format(Msg, Args), ALexer);
 end;
 
 end.

@@ -15,8 +15,8 @@
 *                                                                              *
 *  Author: Pervov Evgeny                                                       *
 *  Created: 10.05.2025                                                         *
-*  Description: Exceptions for TPasLexer and TPasParser classes                *
-*  Version: 0.4                                                                *
+*  Description: Base exception class and messages of the lexer and parser      *
+*  Version: 0.5                                                                *
 *  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
@@ -28,42 +28,11 @@ interface
 
 uses
   System.SysUtils,
-  uPasLexer, uPasLexerTypes, uPasParser, uPasParserGrammar, uPasParserTypes;
+  uPasLexerTypes;
 
 type
+  // Base class of the exceptions of the lexer and the parser.
   EPasBaseException = class(Exception);
-
-  EPasLexerException = class(EPasBaseException)
-  private
-    FLineNumber: Cardinal;
-    FLineCharIndex: Cardinal;
-    FCurrentToken: TTokenKind;
-  public
-    constructor Create(const AMessage: string; ALexer: TPasLexer = nil);
-    constructor CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
-
-    property LineNumber: Cardinal read FLineNumber;
-    property LineCharIndex: Cardinal read FLineCharIndex;
-    property CurrentToken: TTokenKind read FCurrentToken;
-  end;
-
-  EPasParserException = class(EPasBaseException)
-  public
-    constructor Create(const AMessage: string; AParser: TPasParser = nil);
-    constructor CreateFmt(const Msg: string; const Args: array of const; AParser: TPasParser = nil);
-  end;
-
-  EPasGrammarParserException = class(EPasLexerException)
-  protected
-    constructor Create(const AMessage: string; ALexer: TPasLexer = nil); overload; deprecated 'don''t use this constructor';
-    constructor CreateFmt(const Msg: string; const Args: array of const;
-        ALexer: TPasLexer = nil); overload; deprecated 'don''t use this constructor';
-  public
-    constructor Create(const AMessage: string; ALexeme: TBaseLexemeNode = nil); overload;
-    constructor CreateFmt(const Msg: string; const Args: array of const; ALexeme: TBaseLexemeNode = nil); overload;
-  end;
-
-function GetTokenSetStringForOR(ATokenSet: TTokenKindSet): string;
 
 resourcestring
   EMESSAGE_TIMER_NOT_AVAILABLE = 'Error creating %s, high resolution timer is not available.';
@@ -97,6 +66,8 @@ resourcestring
   EMESSAGE_EXPECTED_LABEL = 'label';
   EMESSAGE_EXPECTED_EXCEPT_OR_FINALLY = 'except or finally';
 
+function GetTokenSetStringForOR(ATokenSet: TTokenKindSet): string;
+
 implementation
 
 { }
@@ -111,68 +82,6 @@ begin
   for Token in ATokenSet do
     Result := Result + OR_BOOL_ARRAY[Result = EmptyStr] + TOKEN_NAMES[Token];
   Result := '[' + Result + ']';
-end;
-
-{ EPasLexerException }
-
-constructor EPasLexerException.Create(const AMessage: string; ALexer: TPasLexer = nil);
-begin
-  if not Assigned(ALexer) then
-    FCurrentToken := tkUnknown
-  else
-  begin
-    FLineNumber := ALexer.LexerState.CurrentLine;
-    FLineCharIndex := ALexer.LexerState.CurrentTokenPos - ALexer.LexerState.CurrentLineStartPos + 1;
-    FCurrentToken := ALexer.LexerState.CurrentToken;
-  end;
-
-  inherited Create(AMessage);
-end;
-
-constructor EPasLexerException.CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
-begin
-  Create(Format(Msg, Args), ALexer);
-end;
-
-{ EPasParserException }
-
-constructor EPasParserException.Create(const AMessage: string; AParser: TPasParser = nil);
-begin
-  inherited Create(AMessage);
-end;
-
-constructor EPasParserException.CreateFmt(const Msg: string; const Args: array of const; AParser: TPasParser = nil);
-begin
-  Create(Format(Msg, Args), AParser);
-end;
-
-{ EPasGrammarParserException }
-
-constructor EPasGrammarParserException.Create(const AMessage: string; ALexer: TPasLexer = nil);
-begin
-  inherited Create(AMessage, ALexer);
-end;
-
-constructor EPasGrammarParserException.CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
-begin
-  inherited CreateFmt(Msg, Args, ALexer);
-end;
-
-constructor EPasGrammarParserException.Create(const AMessage: string; ALexeme: TBaseLexemeNode = nil);
-begin
-  inherited Create(AMessage);
-
-  if Assigned(ALexeme) then
-  begin
-    FLineNumber := ALexeme.StatesCurrentIndexLineNumber;
-    FLineCharIndex := ALexeme.StatesCurrentIndexLineCharIndex;
-    FCurrentToken := ALexeme.StatesCurrentIndexToken;
-  end;
-end;
-
-constructor EPasGrammarParserException.CreateFmt(const Msg: string; const Args: array of const; ALexeme: TBaseLexemeNode = nil);
-begin
-  Create(Format(Msg, Args), ALexeme);
 end;
 
 end.

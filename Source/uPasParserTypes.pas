@@ -15,8 +15,8 @@
 *                                                                              *
 *  Author: Pervov Evgeny                                                       *
 *  Created: 11.05.2025                                                         *
-*  Description: Various types for pascal parser TPasParser                     *
-*  Version: 0.3                                                                *
+*  Description: Types and exception class for pascal parser TPasParser         *
+*  Version: 0.4                                                                *
 *  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
@@ -27,9 +27,18 @@ unit uPasParserTypes;
 interface
 
 uses
-  uPasLexer, uPasLexerTypes;
+  System.SysUtils,
+  uPasExceptions, uPasLexer, uPasLexerTypes;
 
 type
+  // Error of the use of the parser and its lexeme tree: a wrong index or setting, a file that can not be read. Syntax
+  // errors raise EPasGrammarParserException (uPasParserGrammar).
+  EPasParserException = class(EPasBaseException)
+  public
+    constructor Create(const AMessage: string);
+    constructor CreateFmt(const Msg: string; const Args: array of const);
+  end;
+
   // Kinds of the nodes of the lexeme tree built by TPasParser
   TLexemeType = (
     ltRoot, // always at top
@@ -331,6 +340,18 @@ const
       ltLiteral, ltSetConstructor, ltRange, ltAnonymousMethod, ltInheritedExpression, ltArrayConstant, ltRecordConstant];
 
 implementation
+
+{ EPasParserException }
+
+constructor EPasParserException.Create(const AMessage: string);
+begin
+  inherited Create(AMessage);
+end;
+
+constructor EPasParserException.CreateFmt(const Msg: string; const Args: array of const);
+begin
+  Create(Format(Msg, Args));
+end;
 
 { TPasLexerMinimalState }
 

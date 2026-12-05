@@ -15,9 +15,10 @@
 *                                                                              *
 *  Author: Pervov Evgeny                                                       *
 *  Created: 08.08.2026                                                         *
-*  Classes: TLexemeCursor, TBaseLexemeNode and the lexeme nodes                *
+*  Classes: TLexemeCursor, TBaseLexemeNode and the lexeme nodes,               *
+*    EPasGrammarParserException                                                *
 *  Description: Delphi language grammar for pascal parser TPasParser           *
-*  Version: 0.2                                                                *
+*  Version: 0.3                                                                *
 *  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
@@ -44,7 +45,7 @@ interface
 
 uses
   System.SysUtils,
-  uPasParserTypes, uPasLexerTypes;
+  uPasLexer, uPasParserTypes, uPasLexerTypes;
 
 const
   // Reserved words: they can not be used as identifiers unless escaped with '&'
@@ -84,6 +85,18 @@ type
   TBaseLexemeNode = class;
   TBaseLexemeNodeClass = class of TBaseLexemeNode;
   TIdentifierLexemeNode = class;
+
+  // Syntax error found while the lexeme tree is built. It holds the position and the kind of the current token of the
+  // parsing; TPasParser.ParseString and ParseFile catch it and report it in ErrorItem.
+  EPasGrammarParserException = class(EPasLexerException)
+  protected
+    constructor Create(const AMessage: string; ALexer: TPasLexer = nil); overload; deprecated 'don''t use this constructor';
+    constructor CreateFmt(const Msg: string; const Args: array of const;
+        ALexer: TPasLexer = nil); overload; deprecated 'don''t use this constructor';
+  public
+    constructor Create(const AMessage: string; ALexeme: TBaseLexemeNode = nil); overload;
+    constructor CreateFmt(const Msg: string; const Args: array of const; ALexeme: TBaseLexemeNode = nil); overload;
+  end;
 
   // Binding strength of the binary operators, from the weakest to the strongest
   TExpressionPrecedence = (epRelational, epAdditive, epMultiplicative);
@@ -1128,6 +1141,35 @@ const
     [tkLabel, tkConst, tkResourcestring, tkType, tkVar, tkThreadvar, tkExports],
     [tkLabel, tkConst, tkType, tkVar]
   );
+
+{ EPasGrammarParserException }
+
+constructor EPasGrammarParserException.Create(const AMessage: string; ALexer: TPasLexer = nil);
+begin
+  inherited Create(AMessage, ALexer);
+end;
+
+constructor EPasGrammarParserException.CreateFmt(const Msg: string; const Args: array of const; ALexer: TPasLexer = nil);
+begin
+  inherited CreateFmt(Msg, Args, ALexer);
+end;
+
+constructor EPasGrammarParserException.Create(const AMessage: string; ALexeme: TBaseLexemeNode = nil);
+begin
+  inherited Create(AMessage);
+
+  if Assigned(ALexeme) then
+  begin
+    FLineNumber := ALexeme.StatesCurrentIndexLineNumber;
+    FLineCharIndex := ALexeme.StatesCurrentIndexLineCharIndex;
+    FCurrentToken := ALexeme.StatesCurrentIndexToken;
+  end;
+end;
+
+constructor EPasGrammarParserException.CreateFmt(const Msg: string; const Args: array of const; ALexeme: TBaseLexemeNode = nil);
+begin
+  Create(Format(Msg, Args), ALexeme);
+end;
 
 { TLexemeCursor }
 

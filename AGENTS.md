@@ -15,7 +15,11 @@ Repository layout:
     and the keyword table.
   - `uPasParser.pas`, `uPasParserGrammar.pas`, `uPasParserTypes.pas` — the
     parser (see section 3).
-  - `uPasExceptions.pas` — lexer and parser exception classes.
+  - `uPasExceptions.pas` — the base exception class `EPasBaseException` and
+    the messages of the lexer and parser exceptions. The exception classes
+    live in their units: `EPasLexerException` in `uPasLexer`,
+    `EPasParserException` in `uPasParserTypes`, `EPasGrammarParserException`
+    in `uPasParserGrammar`.
   - `uPasParserSettings.pas` — a stub for future parser settings; not used yet.
   - `uPasLexerPerformance.pas` — measurement tools (`THighResolutionStopwatch`,
     `TMeasureThread`) used by TestApp; not part of the lexer.
@@ -291,9 +295,11 @@ own, also when the layout may explain the difference.
   (16 is the largest value Delphi 11 accepts, 32 and 64 give E1030): with it
   the layout alone moves `MedianMs` by ~2–2.5 % instead of up to 8 % on Win32
   (Win64 aligns routines to 16 bytes anyway). Everything linked before the
-  lexer shifts it: `uPasLexer` uses `uPasExceptions`, whose interface uses
-  the parser units, so all parser code is linked before the lexer and every
-  parser edit moves it. New fields or public methods of the lexer classes
+  lexer shifts it. The lexer does not depend on the parser, so it is linked
+  right after `uPasLexerTypes` and `uPasExceptions`, before the parser units,
+  and parser edits do not move it; keep it so: the lexer units and
+  `uPasExceptions` (only `EPasBaseException` and the messages) must not use
+  parser units. New fields or public methods of the lexer classes
   shift all routines too (RTTI and VMT come first in the unit's code). New
   fields of `TPasLexerState` go after the hot fields.
 - **Keep the 64-bit build in mind.** Both Win32 and Win64 are built and

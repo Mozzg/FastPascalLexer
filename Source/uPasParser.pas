@@ -17,7 +17,7 @@
 *  Created: 16.03.2025                                                         *
 *  Class: TPasParser                                                           *
 *  Description: Pascal source code parser based on TPasLexer tokenizer/lexer   *
-*  Version: 0.5                                                                *
+*  Version: 0.6                                                                *
 *  Last modified: 05.12.2026                                                   *
 *  Contributor(s):                                                             *
 *    Pervov Evgeny <operationm@list.ru>                                        *
@@ -630,7 +630,7 @@ end;
 function TPasParser.GetSourceTokenItem(AIndex: Integer): TPasLexerMinimalState;
 begin
   if (AIndex < 0) or (AIndex >= FSourceTokensCount) then
-    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex]);
 
   Result := FSourceTokens[AIndex];
 end;
@@ -643,7 +643,7 @@ end;
 function TPasParser.GetParsedStateItem(AIndex: Integer): TPasLexerMinimalState;
 begin
   if (AIndex < 0) or (AIndex >= FParsedStatesCount) then
-    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex]);
 
   Result := FParsedStates[AIndex];
 end;
@@ -656,7 +656,7 @@ end;
 function TPasParser.GetLineItem(ALineNumber: Integer): TPasLineInfo;
 begin
   if (ALineNumber < 1) or (ALineNumber > Length(FLines)) then
-    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [ALineNumber], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [ALineNumber]);
 
   Result := FLines[ALineNumber - 1];
 end;
@@ -664,7 +664,7 @@ end;
 function TPasParser.GetTokenNode(AIndex: Integer): TBaseLexemeNode;
 begin
   if (AIndex < 0) or (AIndex >= FParsedStatesCount) then
-    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex]);
 
   if not Assigned(FRootLexemeNode) then
     Exit(nil);
@@ -676,7 +676,7 @@ end;
 procedure TPasParser.SetTabWidth(AValue: Integer);
 begin
   if AValue < 1 then
-    raise EPasParserException.CreateFmt(EMESSAGE_INVALID_TAB_WIDTH, [AValue], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_INVALID_TAB_WIDTH, [AValue]);
 
   FTabWidth := AValue;
 end;
@@ -689,7 +689,7 @@ end;
 function TPasParser.GetErrorItem(AIndex: Integer): TParseErrorItem;
 begin
   if (AIndex < 0) or (AIndex >= Length(FErrorOutputArray)) then
-    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex], Self);
+    raise EPasParserException.CreateFmt(EMESSAGE_GET_INDEX_OUT_OF_RANGE, [AIndex]);
 
   Result := FErrorOutputArray[AIndex];
 end;
