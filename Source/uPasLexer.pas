@@ -142,6 +142,17 @@ type
     // {$ENDIF}, {$IFEND}: closes the innermost conditional directive block
     procedure CloseConditionalDirectiveBlock;
 
+    // Rare directive forms, called by CompilerDirectiveHandler
+
+    // '{$IF' and '{$ELSEIF': Delphi reads the expression as code, a '}' inside a string or a comment does not end the
+    // directive. Reads the rest of the directive after its name.
+    procedure ConditionalExpressionDirectiveHandler;
+    // {$I}, {$INCLUDE}, {$R}, {$RESOURCE}, {$L}, {$LINK}: a file name in quotes right after the directive name may hold
+    // '}' and '*)'. Skips such a quoted name; CompilerDirectiveHandler reads the rest of the directive.
+    procedure SkipQuotedDirectiveFileName(ABracketKind: TCommentState);
+    // Moves past the line break (CR, LF or CRLF) at CurrentIndex inside a compiler directive and counts it
+    procedure SkipCompilerDirectiveLineBreak;
+
     // PostIdentifierHandlers
     procedure PropertyPostHandler(var AToken: TTokenKind);
     procedure PropertyDirectivePostHandler(var AToken: TTokenKind);
@@ -765,18 +776,38 @@ begin
     FLexerState.CompilerDirectiveToken := CompilerToken;
 
     case CompilerToken of
-      tkIfDefDirective, tkIfNDefDirective, tkIf, tkIfOptDirective:
+      tkIfDefDirective, tkIfNDefDirective, tkIfOptDirective:
         OpenConditionalDirectiveBlock;
+      tkIf:
+      begin
+        OpenConditionalDirectiveBlock;
+        if ABracketKind = csCurly then
+        begin
+          ConditionalExpressionDirectiveHandler;
+          Exit;
+        end;
+      end;
       tkElseIfDirective:
+      begin
         StartElseDirectiveBranch(idsElseIf);
+        if ABracketKind = csCurly then
+        begin
+          ConditionalExpressionDirectiveHandler;
+          Exit;
+        end;
+      end;
       tkElse:
         StartElseDirectiveBranch(idsElse);
       tkEndIfDirective, tkIfEndDirective:
         CloseConditionalDirectiveBlock;
+      tkIdentifier:
+        if CharInSet(FStartPtr[FLexerState.CurrentIndex], [' ', #9]) then
+          SkipQuotedDirectiveFileName(ABracketKind);
     end;
 
     // Like Delphi, '{$' ends only at '}' and '(*$' only at '*)', quotes are not taken into account:
-    // (*$HPPEMIT '{}'*) is one directive
+    // (*$HPPEMIT '{}'*) is one directive. Exceptions: the expression of '{$IF' and '{$ELSEIF' (above) and a quoted
+    // file name. '(*$IF' ends at the first '*)': Delphi rejects every '(*$IF ...*)' (E2029), it reads '*)' as '*' and ')'
     while FLexerState.CurrentIndex < FLexerState.MaxIndex do
       case FStartPtr[FLexerState.CurrentIndex] of
         '}':
@@ -917,6 +948,154 @@ begin
   SetLength(FLexerState.IfDirectiveStateArray, BlockStartIndex);
   SetLength(FLexerState.IfDirectiveSavedCountersArray, BlockStartIndex);
   Dec(FLexerState.Counters.ConditionalDirectiveBlockCount);
+end;
+
+procedure TPasLexer.ConditionalExpressionDirectiveHandler;
+begin
+  while FLexerState.CurrentIndex < FLexerState.MaxIndex do
+    case FStartPtr[FLexerState.CurrentIndex] of
+      '}':
+      begin
+        Inc(FLexerState.CurrentIndex);
+        Break;
+      end;
+      // A string ends at its closing quote or at the end of the line, '' is a quote inside it
+      '''':
+      begin
+        Inc(FLexerState.CurrentIndex);
+        while True do
+          case FStartPtr[FLexerState.CurrentIndex] of
+            '''':
+            begin
+              Inc(FLexerState.CurrentIndex);
+              if FStartPtr[FLexerState.CurrentIndex] <> '''' then
+                Break;
+              Inc(FLexerState.CurrentIndex);
+            end;
+            #0, #10, #13:
+              Break;
+          else
+            Inc(FLexerState.CurrentIndex);
+          end;
+      end;
+      '/':
+        if FStartPtr[FLexerState.CurrentIndex + 1] = '/' then
+        begin
+          while not CharInSet(FStartPtr[FLexerState.CurrentIndex], [#0, #10, #13]) do
+            Inc(FLexerState.CurrentIndex);
+        end
+        else
+          Inc(FLexerState.CurrentIndex);
+      '{':
+      begin
+        Inc(FLexerState.CurrentIndex);
+        while True do
+          case FStartPtr[FLexerState.CurrentIndex] of
+            '}':
+            begin
+              Inc(FLexerState.CurrentIndex);
+              Break;
+            end;
+            #0:
+              Break;
+            #10, #13:
+              SkipCompilerDirectiveLineBreak;
+          else
+            Inc(FLexerState.CurrentIndex);
+          end;
+      end;
+      '(':
+        if FStartPtr[FLexerState.CurrentIndex + 1] = '*' then
+        begin
+          Inc(FLexerState.CurrentIndex, 2);
+          while True do
+            case FStartPtr[FLexerState.CurrentIndex] of
+              '*':
+              begin
+                Inc(FLexerState.CurrentIndex);
+                if FStartPtr[FLexerState.CurrentIndex] = ')' then
+                begin
+                  Inc(FLexerState.CurrentIndex);
+                  Break;
+                end;
+              end;
+              #0:
+                Break;
+              #10, #13:
+                SkipCompilerDirectiveLineBreak;
+            else
+              Inc(FLexerState.CurrentIndex);
+            end;
+        end
+        else
+          Inc(FLexerState.CurrentIndex);
+      #0:
+        Break;
+      #10, #13:
+        SkipCompilerDirectiveLineBreak;
+    else
+      Inc(FLexerState.CurrentIndex);
+    end;
+end;
+
+procedure TPasLexer.SkipQuotedDirectiveFileName(ABracketKind: TCommentState);
+const
+  // Names of the directives that take a file name, in upper case
+  FILE_NAME_DIRECTIVES: array[0..5] of string = (
+    'I',
+    'INCLUDE',
+    'L',
+    'LINK',
+    'R',
+    'RESOURCE'
+  );
+var
+  NameStart, NameLength, QuoteIndex: Cardinal;
+  IsFileNameDirective: Boolean;
+  i: Integer;
+begin
+  QuoteIndex := FLexerState.CurrentIndex;
+  while CharInSet(FStartPtr[QuoteIndex], [' ', #9]) do
+    Inc(QuoteIndex);
+  if FStartPtr[QuoteIndex] <> '''' then
+    Exit;
+
+  // The name follows '{$' or '(*$'
+  if ABracketKind = csCurly then
+    NameStart := FLexerState.CurrentTokenPos + 2
+  else
+    NameStart := FLexerState.CurrentTokenPos + 3;
+  NameLength := FLexerState.CurrentIndex - NameStart;
+  IsFileNameDirective := False;
+  for i := Low(FILE_NAME_DIRECTIVES) to High(FILE_NAME_DIRECTIVES) do
+    if (Cardinal(Length(FILE_NAME_DIRECTIVES[i])) = NameLength)
+        and (StrLIComp(FStartPtr + NameStart, PChar(FILE_NAME_DIRECTIVES[i]), NameLength) = 0)
+    then
+    begin
+      IsFileNameDirective := True;
+      Break;
+    end;
+  if not IsFileNameDirective then
+    Exit;
+
+  // Only the first name is quoted this way, without escapes: it ends at the next quote, or at the end of the line when
+  // the closing quote is missing
+  FLexerState.CurrentIndex := QuoteIndex + 1;
+  while not CharInSet(FStartPtr[FLexerState.CurrentIndex], [#0, #10, #13, '''']) do
+    Inc(FLexerState.CurrentIndex);
+  if FStartPtr[FLexerState.CurrentIndex] = '''' then
+    Inc(FLexerState.CurrentIndex);
+end;
+
+procedure TPasLexer.SkipCompilerDirectiveLineBreak;
+begin
+  if (FStartPtr[FLexerState.CurrentIndex] = #13) and (FStartPtr[FLexerState.CurrentIndex + 1] = #10) then
+    Inc(FLexerState.CurrentIndex, 2)
+  else
+    Inc(FLexerState.CurrentIndex);
+  Inc(FLexerState.CompilerDirectiveLineBreakCount);
+  FLexerState.CompilerDirectiveLineStartPos := FLexerState.CurrentIndex;
+  FLexerState.WasLineChange := True;
 end;
 
 procedure TPasLexer.PropertyPostHandler(var AToken: TTokenKind);

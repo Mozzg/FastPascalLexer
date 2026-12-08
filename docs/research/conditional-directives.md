@@ -77,7 +77,7 @@ other tools do, what does each approach change here, what does it cost, and what
 
 ### Known limit today
 
-`AGENTS.md`: mutually exclusive blocks (`{$IFDEF MSWINDOWS}...{$ENDIF}{$IFDEF POSIX}...{$ENDIF}`) are both parsed under
+`docs/agents/parser.md`: mutually exclusive blocks (`{$IFDEF MSWINDOWS}...{$ENDIF}{$IFDEF POSIX}...{$ENDIF}`) are both parsed under
 the first-branch rule; 1567 of 1613 units of the Delphi 11 sources parse, the rest fail for this reason, CLR-only code,
 or invalid code in dead branches.
 

@@ -44,7 +44,7 @@ No crash (access violation, non-parser exception) and no hang in ~7 000 files.
 
 ### Classification of the failures (sampled)
 
-1. **First-branch rule** (known limit, AGENTS.md section 3) - the large majority:
+1. **First-branch rule** (known limit, `docs/agents/parser.md`) - the large majority:
    mutually exclusive blocks such as `{$IFDEF CPU32}...{$ENDIF}{$IFDEF CPU64}...{$ENDIF}` (JCL `JclRTTI`, `JclDebug`,
    `JclLogic`), `{$IFDEF MSWINDOWS}...{$IFDEF UNIX}` (`JclFileUtils`), version ladders
    `{$IFDEF DELPHI37} 37 {$ENDIF} {$IFDEF DELPHI29} 29 {$ENDIF}` (JVCL `JvPluginWizard`), the first branch being the

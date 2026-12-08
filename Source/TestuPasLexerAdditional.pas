@@ -99,10 +99,16 @@ type
     procedure TestDirectiveToken;
     // The state array must contain an idsIf entry to restore the counters from
     procedure TestDirectiveErrorCountersNotFoundOnRestore;
-    // '{$' ends only at '}' and '(*$' only at '*)', quotes inside the directive do not matter
+    // '{$' ends only at '}' and '(*$' only at '*)', quotes inside the directive do not matter (except in '{$IF',
+    // '{$ELSEIF' and quoted file names, see the tests below)
     procedure TestDirectiveClosingBracket;
     // Every kind of line break inside a {$...} directive is counted, the column restarts after the last one
     procedure TestCurlyDirectiveLineBreaks;
+    // Like Delphi, the expression of {$IF} and {$ELSEIF} is read as code: a '}' inside a string or a comment does not
+    // end the directive
+    procedure TestConditionalExpressionDirectiveQuotes;
+    // Like Delphi, a quoted file name of {$I}, {$INCLUDE}, {$R}, {$RESOURCE}, {$L}, {$LINK} may hold '}' and '*)'
+    procedure TestDirectiveQuotedFileName;
     // Delphi 11 digit separator '_' in decimal, real, hexadecimal and character literals
     procedure TestDigitSeparators;
     // Delphi 11 binary literals %1010 are one integer token
@@ -1113,6 +1119,112 @@ begin
     end;
   end;
   CheckTrue(Raised, 'The ELSEIF directive after ELSE must raise an error');
+end;
+
+procedure TestTPasLexerAdditional.TestConditionalExpressionDirectiveQuotes;
+var
+  S: string;
+begin
+  // {$IF '}' = '}'} compiles with Delphi 11
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective], GetTokens('{$IF ''}'' = ''}''}x{$IFEND}'),
+      'Curly brace inside quotes in IF');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'IF directive with quotes balances');
+  CheckTokensEqual([tkCompilerDirective, tkCompilerDirective, tkIdentifier, tkCompilerDirective],
+      GetTokens('{$IF A}{$ELSEIF ''}'' = ''}''}x{$IFEND}'), 'Curly brace inside quotes in ELSEIF');
+  CheckEquals(0, FPasLexer.LexerState.Counters.ConditionalDirectiveBlockCount, 'ELSEIF directive with quotes balances');
+  CheckTokensEqual([tkCompilerDirective, tkCompilerDirective, tkIdentifier, tkCompilerDirective],
+      GetTokens('{$if A}{$elseif ''}'' = ''}''}x{$ifend}'), 'Lower case directive names');
+  // '' is a quote inside the string: {$IF 'a''}' = ''}
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective], GetTokens('{$IF ''a''''}'' = ''''}x{$IFEND}'),
+      'Escaped quote before the curly brace');
+  // Comments inside the expression
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective],
+      GetTokens('{$IF A { x } (* } *) (*}*)}x{$IFEND}'), 'Curly brace inside comments in IF');
+  // A double quote does not start a string
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective], GetTokens('{$IF "}x{$IFEND}'),
+      'Double quote inside IF');
+
+  // A '//' comment hides the '}' up to the end of the line
+  S := '{$IF A // }' + sLineBreak + '}x{$IFEND}';
+  FPasLexer.SetData(S);
+  CheckTokenAt(tkCompilerDirective, '{$IF A // }' + sLineBreak + '}', 1, 1, 'IF directive with a line comment');
+  FPasLexer.NextToken;
+  CheckTokenAt(tkIdentifier, 'x', 2, 2, 'Token after the IF directive with a line comment');
+
+  // A string ends at the end of the line when its closing quote is missing
+  S := '{$IF ''a}' + sLineBreak + '}x{$IFEND}';
+  FPasLexer.SetData(S);
+  CheckTokenAt(tkCompilerDirective, '{$IF ''a}' + sLineBreak + '}', 1, 1, 'IF directive with an unterminated string');
+  FPasLexer.NextToken;
+  CheckTokenAt(tkIdentifier, 'x', 2, 2, 'Token after the IF directive with an unterminated string');
+
+  // Line breaks inside comments of the expression are counted
+  S := '{$IF A (*' + #10 + '}*) {' + #13 + '}' + sLineBreak + ' }  x{$IFEND}';
+  FPasLexer.SetData(S);
+  CheckTokenAt(tkCompilerDirective, '{$IF A (*' + #10 + '}*) {' + #13 + '}' + sLineBreak + ' }', 1, 1,
+      'IF directive with comments spanning lines');
+  CheckEquals(3, Integer(FPasLexer.LexerState.CompilerDirectiveLineBreakCount), 'Line breaks inside the IF directive');
+  FPasLexer.NextToken;
+  CheckTokenAt(tkSpace, '  ', 4, 3, 'Space after the IF directive');
+  FPasLexer.NextToken;
+  CheckTokenAt(tkIdentifier, 'x', 4, 5, 'Token after the IF directive');
+
+  // Unterminated directives run to the end of the data
+  CheckTokensEqual([tkCompilerDirective], GetTokens('{$IF ''}'''), 'IF directive ends inside a string');
+  CheckTokensEqual([tkCompilerDirective], GetTokens('{$IF A { }x'), 'IF directive without a closing brace after a comment');
+  CheckTokensEqual([tkCompilerDirective], GetTokens('{$IF A (* }x'), 'IF directive ends inside a star paren comment');
+  CheckTokensEqual([tkCompilerDirective], GetTokens('{$IF A // }x'), 'IF directive ends inside a line comment');
+
+  // Other conditional directives end at the first '}' as in Delphi
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkCompilerDirective], GetTokens('{$IFDEF X ''}x{$ENDIF}'),
+      'Quote inside IFDEF');
+  CheckTokensEqual([tkCompilerDirective, tkCompilerDirective, tkIdentifier, tkCompilerDirective],
+      GetTokens('{$IF A}{$ELSE ''}x{$IFEND}'), 'Quote inside ELSE');
+  // Delphi rejects every (*$IF ...*) (E2029): it ends at the first '*)'
+  CheckTokensEqual([tkCompilerDirective, tkUnterminatedString], GetTokens('(*$IF ''*)''*)'),
+      'Star paren end inside quotes in a star paren IF directive');
+end;
+
+procedure TestTPasLexerAdditional.TestDirectiveQuotedFileName;
+var
+  S: string;
+begin
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$I ''a}b.inc''}x'), 'Quoted file name of I');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$include ''a}b.inc''}x'), 'Quoted file name of INCLUDE');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$R ''a}b.res''}x'), 'Quoted file name of R');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$Resource ''a}b.res''}x'),
+      'Quoted file name of RESOURCE');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$l' + #9 + '''a}b.obj''}x'),
+      'Quoted file name of L after a tab');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('{$LINK   ''a}b.obj''}x'), 'Quoted file name of LINK');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier], GetTokens('(*$I ''a*)b.inc''*)x'),
+      'Quoted file name in a star paren directive');
+
+  // After the quoted name the directive ends at the first '}', a comment is not taken into account
+  CheckTokensEqual([tkCompilerDirective, tkSpace, tkIdentifier, tkUnknown], GetTokens('{$I ''a.inc'' { x} y}'),
+      'Curly brace after the quoted file name');
+  // No escapes: {$I 'a''}b'} is the name 'a' and ends at the first '}'
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$I ''a''''}b''}'),
+      'Doubled quote ends the file name');
+
+  // Only the first name right after the directive name is quoted this way
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$R ''x.res'' ''a}b''}'),
+      'Second quoted file name of R');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$I x ''a}b''}'),
+      'Quoted text after an unquoted file name');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$I''a}b''}'),
+      'Quote right after the directive name');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$IX ''a}b''}'),
+      'Quoted text after another directive name');
+  CheckTokensEqual([tkCompilerDirective, tkIdentifier, tkUnterminatedString], GetTokens('{$MESSAGE ''a}b''}'),
+      'Quoted text of MESSAGE');
+
+  // The name ends at the end of the line when its closing quote is missing
+  S := '{$I ''a}b' + sLineBreak + '}x';
+  FPasLexer.SetData(S);
+  CheckTokenAt(tkCompilerDirective, '{$I ''a}b' + sLineBreak + '}', 1, 1, 'Unterminated quoted file name');
+  FPasLexer.NextToken;
+  CheckTokenAt(tkIdentifier, 'x', 2, 2, 'Token after the unterminated quoted file name');
 end;
 
 procedure TestTPasLexerAdditional.TestDigitSeparators;

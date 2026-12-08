@@ -40,7 +40,7 @@ compilers, toolchains and IDE only (13.2 has one generics *typing* change, no sy
 
 **Only item 1 touches the lexer hot path** (`StringHandler`). Item 7 changes only data of the lexer (keyword table,
 enum), which still shifts the code layout of `uPasLexer` (RTTI of `TTokenKind` lives in `uPasLexerTypes`, linked before
-it), so it needs the benchmark run and the layout check of `AGENTS.md` too. Everything else is parser-only or nothing.
+it), so it needs the benchmark run and the layout check of `docs/agents/lexer-performance.md` too. Everything else is parser-only or nothing.
 
 All inferred rules and open questions were checked with dcc32 37.0 (section 5, "Answers"). Where the compiler
 **contradicted** the earlier findings:
@@ -166,7 +166,7 @@ disagreed.
     `}` inside it does not end the directive. The same holds for single-line strings, also in Delphi 11:
     `{$IF '}' = '}'}` and `{$ELSEIF '}' = '}'}` compile with 22.0, while `{$MESSAGE HINT 'a}b'}` ends at the first `}`
     and `(*$IF '*)' = '*)'*)` at the first `*)`. Our `CompilerDirectiveHandler` ends `{$IF` at the first `}`:
-    `{$IF '}' = '}'}` is lexed as `{$IF '}`, `' = '`, `}`, `'}` (a gap of the lexer contract of `AGENTS.md` section 3,
+    `{$IF '}' = '}'}` is lexed as `{$IF '}`, `' = '`, `}`, `'}` (a gap of the lexer contract, `docs/agents/lexer.md`,
     not Delphi 12 specific; by grep, no file of the Delphi 11 or 13.1 sources has a quoted `}` in `{$IF}`).
   - Delphi 11 (22.0) rejects the literal: E2052 "Unterminated string" on the opening line.
 
@@ -197,7 +197,7 @@ disagreed.
     `tkMultilineString`, only if rules need it often.
 - **Hot path / benchmark:** yes, `StringHandler` is a `*Handler`. Expected cost ~0 (VirtualTrees.pas has no multiline
   strings; only the `''`-start branch grows), but the routine grows and the routines after it in the unit shift: run
-  the 8-round benchmark and the layout check of `AGENTS.md` section 5. Place the cold scanning method after the hot
+  `bench-compare.cmd` (8 rounds and the layout check, `docs/agents/lexer-performance.md`). Place the cold scanning method after the hot
   routines in the implementation section and keep it private (no RTTI, no VMT entry).
 
 **Parser.**
@@ -469,7 +469,7 @@ switch names now also in `{$IFOPT}`).
 
 ## 3. What does not change
 
-- The lexer contract of `AGENTS.md` section 3 (directives, conditional directives, numbers, asm blocks): untouched.
+- The lexer contract of `docs/agents/lexer.md` (directives, conditional directives, numbers, asm blocks): untouched.
 - `NextToken`, `IdentifierHandler`, `SpaceHandler`, `CRHandler`, `GetIdentifierKindWithTree`: no code change.
 - `TPasLexerState`: no new field (item 1 reuses the multi-line directive counters).
 - `uPasParser.pas` / `uPasParserTypes.pas`: no change except possibly an `IsMultilineString` helper.
