@@ -12,6 +12,9 @@
         <Projects Include="Benchmark\LexerBenchmark.dproj">
             <Dependencies/>
         </Projects>
+        <Projects Include="PasDump\PasDump.dproj">
+            <Dependencies/>
+        </Projects>
         <Projects Include="IDEPlugin\CodeStyleExpert.dproj" Condition="'$(Platform)'!='Win64'">
             <Dependencies/>
         </Projects>
@@ -50,6 +53,15 @@
     <Target Name="LexerBenchmark:Make">
         <MSBuild Projects="Benchmark\LexerBenchmark.dproj" Targets="Make"/>
     </Target>
+    <Target Name="PasDump">
+        <MSBuild Projects="PasDump\PasDump.dproj"/>
+    </Target>
+    <Target Name="PasDump:Clean">
+        <MSBuild Projects="PasDump\PasDump.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="PasDump:Make">
+        <MSBuild Projects="PasDump\PasDump.dproj" Targets="Make"/>
+    </Target>
     <Target Name="CodeStyleExpert">
         <MSBuild Projects="IDEPlugin\CodeStyleExpert.dproj"/>
     </Target>
@@ -60,13 +72,13 @@
         <MSBuild Projects="IDEPlugin\CodeStyleExpert.dproj" Targets="Make"/>
     </Target>
     <Target Name="Build">
-        <CallTarget Targets="TestApp;PasLexerTests;LexerBenchmark;CodeStyleExpert"/>
+        <CallTarget Targets="TestApp;PasLexerTests;LexerBenchmark;PasDump;CodeStyleExpert"/>
     </Target>
     <Target Name="Clean">
-        <CallTarget Targets="TestApp:Clean;PasLexerTests:Clean;LexerBenchmark:Clean;CodeStyleExpert:Clean"/>
+        <CallTarget Targets="TestApp:Clean;PasLexerTests:Clean;LexerBenchmark:Clean;PasDump:Clean;CodeStyleExpert:Clean"/>
     </Target>
     <Target Name="Make">
-        <CallTarget Targets="TestApp:Make;PasLexerTests:Make;LexerBenchmark:Make;CodeStyleExpert:Make"/>
+        <CallTarget Targets="TestApp:Make;PasLexerTests:Make;LexerBenchmark:Make;PasDump:Make;CodeStyleExpert:Make"/>
     </Target>
     <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
 </Project>

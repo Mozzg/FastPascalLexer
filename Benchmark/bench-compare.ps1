@@ -1,7 +1,7 @@
 <#
   Compares the lexer speed of two LexerBenchmark builds: a "before" variant (a commit, HEAD by default, or an
   existing executable) and an "after" variant (the working tree, or an existing executable).
-  Called by bench-compare.cmd in the repository root; the procedure is described in docs/agents/lexer-performance.md.
+  Called by bench-compare.cmd in this folder; the procedure is described in docs/agents/lexer-performance.md.
 
   Steps:
   1. Before: exports the commit into a scratch folder, adds FastMM5.pas and the current build.cmd, builds
@@ -35,6 +35,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'compare-common.ps1')
 # Routines whose offset modulo 64 moves MedianMs (docs/agents/lexer-performance.md, "Code layout moves the speed")
 $KeyRoutines = @('NextToken', 'GetIdentifierKindWithTree', 'IdentifierHandler', 'SpaceHandler', 'CRHandler')
 # A slowdown above this needs the user's decision
@@ -57,14 +58,6 @@ function Get-Median([double[]]$AValues) {
     return [double]$Sorted[($Count - 1) / 2]
   }
   return ([double]$Sorted[$Count / 2 - 1] + [double]$Sorted[$Count / 2]) / 2
-}
-
-# Runs a native command, returns its stdout and stderr lines as strings; the exit code is in $LASTEXITCODE.
-# Windows PowerShell 5.1 turns the first stderr line of a redirected native command into a terminating error
-# when $ErrorActionPreference is 'Stop', so it is 'Continue' here.
-function Invoke-Native([string]$ACommand, [string[]]$AArguments) {
-  $ErrorActionPreference = 'Continue'
-  & $ACommand @AArguments 2>&1 | ForEach-Object { "$_" }
 }
 
 # Builds Benchmark/LexerBenchmark.dproj Release <Platform> with a map file in the repository copy ARoot
@@ -142,9 +135,8 @@ try {
     Write-Output "Before: $BeforeExe"
   }
   else {
-    $Sha = Invoke-Native 'git' @('-C', $RepoRoot, 'rev-parse', '--verify', '--quiet', "$Base^{commit}")
-    if ($LASTEXITCODE -ne 0) { Stop-Comparison 1 "unknown commit: $Base" }
-    $Sha = "$Sha".Trim()
+    $Sha = Get-CommitSha $RepoRoot $Base
+    if (-not $Sha) { Stop-Comparison 1 "unknown commit: $Base" }
     $BaseRoot = Join-Path $WorkDir ("base-" + $Sha.Substring(0, 12) + "-$Platform")
     $BeforeDir = Join-Path $BaseRoot 'variant'
     if (Test-Path (Join-Path $BeforeDir 'LexerBenchmark.map')) {
@@ -153,18 +145,7 @@ try {
     else {
       if (Test-Path $BaseRoot) { Remove-Item -Recurse -Force $BaseRoot }
       $SourceRoot = Join-Path $BaseRoot 'src'
-      New-Item -ItemType Directory -Force -Path $SourceRoot | Out-Null
-      $TarFile = Join-Path $BaseRoot 'src.tar'
-      & git -C $RepoRoot archive --format=tar -o $TarFile $Sha
-      if ($LASTEXITCODE -ne 0) { Stop-Comparison 4 "git archive of $Sha failed" }
-      # Windows tar: the tar of Git Bash, first on PATH when called from there, cannot read "C:\" paths
-      & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $TarFile -C $SourceRoot
-      if ($LASTEXITCODE -ne 0) { Stop-Comparison 4 "extracting $TarFile failed" }
-      # Archives do not contain the FastMM5 submodule; older commits have no map parameter in build.cmd
-      $FastMMDir = Join-Path $SourceRoot 'Source\ThirdParty\FastMM5'
-      New-Item -ItemType Directory -Force -Path $FastMMDir | Out-Null
-      Copy-Item (Join-Path $RepoRoot 'Source\ThirdParty\FastMM5\FastMM5.pas') -Destination $FastMMDir -Force
-      Copy-Item (Join-Path $RepoRoot 'build.cmd') -Destination $SourceRoot -Force
+      Export-Commit $RepoRoot $Sha $SourceRoot
       Invoke-BenchmarkBuild $SourceRoot (Join-Path $BaseRoot 'build.log')
       Save-Variant (Join-Path $SourceRoot 'Exe') $BeforeDir
       Write-Output "Before: $Base ($Sha), built"
@@ -182,11 +163,7 @@ try {
     Invoke-BenchmarkBuild $RepoRoot (Join-Path $WorkDir "after-$Platform-build.log")
     Save-Variant (Join-Path $RepoRoot 'Exe') $AfterDir
     Write-Output "After: working tree, built"
-    # A build may rewrite the tracked *.res files (AGENTS.md, "Files not to change")
-    $ChangedRes = & git -C $RepoRoot status --porcelain -- '*.res'
-    foreach ($Res in $ChangedRes) {
-      Write-Output "Warning: the build changed $("$Res".Substring(3)); restore it with git checkout -- <file> unless the task is about resources"
-    }
+    Get-ChangedResWarnings $RepoRoot
   }
 
   Write-Output "Platform: $Platform"

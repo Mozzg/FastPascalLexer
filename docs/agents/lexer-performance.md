@@ -8,12 +8,15 @@ lexer; the rules below are mandatory for it, above all for its hot path
 
 ## Measure every hot-path change
 
-Measure every change of the lexer hot path with `bench-compare.cmd` (below)
+Measure every change of the lexer hot path with `Benchmark\bench-compare.cmd` (below)
 and put into the report its `MedianOfMedianMsBefore`,
 `MedianOfMedianMsAfter`, `DiffPercent` and `LayoutKey[...]` lines. **If
 `MedianMs` gets more than 2 % worse (`Verdict: SLOWER`), stop and ask the
 user** whether to keep the change: give both values and the layout lines, and
 do not decide on your own, also when the layout may explain the difference.
+
+A speed change must not change the tokens: run `PasDump\lexer-compare.cmd` too and
+expect `Result: SAME` (`pas-dump.md`).
 
 ## Rules
 
@@ -68,10 +71,10 @@ do not decide on your own, also when the layout may explain the difference.
   `TMeasureThread` (`uPasLexerPerformance.pas`). Keep the lexer itself
   allocation-free so these measurements stay meaningful.
 
-## Comparing two variants: `bench-compare.cmd`
+## Comparing two variants: `Benchmark\bench-compare.cmd`
 
-`bench-compare.cmd` in the repository root (logic in
-`Benchmark\bench-compare.ps1`) does the whole comparison; run it in the
+`Benchmark\bench-compare.cmd` (logic in `Benchmark\bench-compare.ps1`) does
+the whole comparison; run it in the
 background, the builds and 16 benchmark runs take minutes:
 
 1. Builds the "before" variant from a commit (`-Base`, default `HEAD`) in
@@ -91,12 +94,12 @@ Other parameters: `-Platform Win32|Win64` (compare numbers in `Win32`),
 `LexerBenchmark.map` from the same build next to it.
 
 From Git Bash, a parameter value with a space (`-File "C:\Program Files
-(x86)\..."`) breaks `./bench-compare.cmd`: the repository path has a space
+(x86)\..."`) breaks `./Benchmark/bench-compare.cmd`: the repository path has a space
 too, and cmd.exe strips the wrong quotes before the script starts ("'C:\GitHub'
 is not recognized"). Call the PowerShell script directly then:
 `powershell -NoProfile -ExecutionPolicy Bypass -File Benchmark/bench-compare.ps1 -File "C:\Program Files (x86)\..."`.
 Values without spaces, and calls from PowerShell, work with
-`bench-compare.cmd`.
+`Benchmark\bench-compare.cmd`.
 
 Output, one `Key: Value` line each, ending with `Result: OK`:
 

@@ -126,6 +126,9 @@
         <DCCReference Include="..\Source\uCodeStyleProfileCatalog.pas"/>
         <DCCReference Include="..\Source\uCodeStyleProfile.pas"/>
         <DCCReference Include="..\Source\TestuCodeStyleProfile.pas"/>
+        <DCCReference Include="..\Source\uPasDumpConsts.pas"/>
+        <DCCReference Include="..\Source\uPasDumpTokens.pas"/>
+        <DCCReference Include="..\Source\TestuPasDump.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

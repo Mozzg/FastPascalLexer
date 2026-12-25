@@ -62,9 +62,12 @@ already produces the first token. Every edit of these units also follows
   write a tiny `program` in the scratchpad and compile it with
   `dcc32 -Q -NSSystem Probe.dpr` after `rsvars.bat`. One construct per probe:
   after the first error the messages that follow are often noise.
+- **Tokens of a test input**: `PasDump` prints them, with the `GetTokens`
+  literal ready for the test; see `pas-dump.md`.
 - **Regression corpus.** The Delphi 11 sources
-  (`C:\Program Files (x86)\Embarcadero\Studio\22.0\source`, about 2100 `.pas`
-  files): lexing all of them gives no lexer error except Indy10
-  `IdStackWindows.pas` (a real missing `)` in a dead branch, lines 1591 and
-  1604). A change of a lexing rule must leave their token streams unchanged
-  unless the change is meant to alter them.
+  (`C:\Program Files (x86)\Embarcadero\Studio\22.0\source`, 2421 `.pas`,
+  `.dpr`, `.dpk` and `.inc` files): lexing all of them gives no lexer error
+  except Indy10 `IdStackWindows.pas` (a real missing `)` in a dead branch,
+  lines 1591 and 1604). A change of a lexing rule must leave their token
+  streams unchanged unless the change is meant to alter them; check it with
+  `PasDump\lexer-compare.cmd` (`pas-dump.md`).

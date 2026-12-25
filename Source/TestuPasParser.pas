@@ -317,13 +317,14 @@ end;
 
 procedure TestTPasParser.TestRepositorySources;
 const
-  SOURCE_FOLDERS: array[0..5] of string = (
+  SOURCE_FOLDERS: array[0..6] of string = (
     'Source',
     'Source\Forms',
     'UnitTests',
     'TestApp',
     'Benchmark',
-    'IDEPlugin'
+    'IDEPlugin',
+    'PasDump'
   );
 var
   Folder, FileName, Extension: string;

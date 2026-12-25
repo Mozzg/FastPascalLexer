@@ -24,8 +24,10 @@ Repository layout:
   - `uPasLexerPerformance.pas` — measurement tools (`THighResolutionStopwatch`,
     `TMeasureThread`) used by TestApp; not part of the lexer.
   - `TestuPasLexer.pas`, `TestuPasLexerAdditional.pas`, `TestuPasParser.pas`,
-    `TestuCodeStyleProfile.pas` — the DUnit tests (section 4).
+    `TestuCodeStyleProfile.pas`, `TestuPasDump.pas` — the DUnit tests
+    (section 4).
   - `uLexerBenchmark.pas`, `uLexerBenchmarkConsts.pas` — the console benchmark.
+  - `uPasDump*.pas` — the console tool PasDump (token dump).
   - `uCodeStyle*.pas` — the code style feature of the IDE plugin, with the
     code style profile (`uCodeStyleProfile*.pas`: settings of the rules, not
     used by the check yet); `uWizard*.pas`, `uBaseFeature.pas`,
@@ -38,16 +40,18 @@ Repository layout:
     (`pleriche/FastMM5`, pinned commit) used by TestApp.
 - `TestApp/` — VCL GUI test/benchmark application (`TestApp.dpr`).
 - `UnitTests/` — DUnit test project (`PasLexerTests.dpr`) and `TestData/`.
-- `Benchmark/` — console benchmark of the lexer speed (`LexerBenchmark.dpr`,
-  see section 5).
+- `Benchmark/` — console benchmark of the lexer speed (`LexerBenchmark.dpr`),
+  and the speed comparison script `bench-compare.cmd` (see section 5).
 - `IDEPlugin/` — test IDE plugin (DLL expert) `CodeStyleExpert.dpr` that checks
   the code style of the compiled units with the parser; its feature is later
   moved to the DICE plugin (see `IDEPlugin/README.md`).
-- `build.cmd`, `test.cmd`, `bench-compare.cmd` — build, test and benchmark
-  comparison scripts (see section 5).
+- `PasDump/` — console tool `PasDump.dpr` that prints the tokens of the lexer
+  for test inputs and sources, and the token comparison script
+  `lexer-compare.cmd` (see section 5).
+- `build.cmd`, `test.cmd` — build and test scripts (see section 5).
 - `docs/agents/` — agent docs reached from the pointers in this file.
 - `PascalLexerGroup.groupproj` — the group project (TestApp, PasLexerTests,
-  LexerBenchmark, CodeStyleExpert), the repository entry point.
+  LexerBenchmark, PasDump, CodeStyleExpert), the repository entry point.
 
 Fresh clone setup:
 
@@ -101,7 +105,7 @@ code style (section 1); where they differ from it, they take precedence.
 
 - **Source folder.** All units of all projects (`.pas`, and `.dfm` of forms)
   live in `Source/`, the forms and frames in `Source/Forms/`; a project folder
-  (`TestApp/`, `UnitTests/`, `Benchmark/`, `IDEPlugin/`) holds only the
+  (`TestApp/`, `UnitTests/`, `Benchmark/`, `IDEPlugin/`, `PasDump/`) holds only the
   project files (`.dpr`, `.dproj`, `.res`, scripts, docs), never a `.pas` file.
   A new unit goes to `Source/` and is referenced as `..\Source\<unit>.pas`
   (`..\Source\Forms\<unit>.pas` for a form) in the `.dpr` and the `.dproj`.
@@ -157,8 +161,10 @@ Read the doc of the code you change before the first edit:
   check a rule against dcc32.
 - **Any edit of `uPasLexer.pas`, `uPasLexerTypes.pas` or `uPasExceptions.pas`**:
   `docs/agents/lexer-performance.md`, the mandatory performance rules. Every
-  change of the lexer hot path is measured with `bench-compare.cmd`; when
-  `MedianMs` gets more than 2 % worse, stop and ask the user.
+  change of the lexer hot path is measured with `Benchmark\bench-compare.cmd`;
+  when `MedianMs` gets more than 2 % worse, stop and ask the user. Every change
+  is also checked with `PasDump\lexer-compare.cmd` on the Delphi 11 sources
+  (`docs/agents/pas-dump.md`), explaining every token difference.
 - **The parser or code that reads its tree** (`uPasParser*.pas`, the code
   style check): `docs/agents/parser.md`.
 
@@ -171,7 +177,10 @@ Read the doc of the code you change before the first edit:
   it go **red**, every check of it (DUnit stops a method at its first failed
   check, so check the others one by one), then change the code until it is
   green. A check that is green on the unchanged code guards existing
-  behavior; keep it only when that is its purpose. Use the `tdd` skill.
+  behavior; keep it only when that is its purpose. Use the `tdd` skill. For
+  lexer tests, `PasDump` shows the tokens of every new input on the unchanged
+  lexer at once, each input on its own, with the `GetTokens` literal ready for
+  the test (`docs/agents/pas-dump.md`).
 - Tests on code fragments go into `Source/TestuPasLexerAdditional.pas` and
   use its helpers (`GetTokens`, `GetSignificantTokens`, `CheckTokensEqual`,
   `CheckTokenEquals`). Tests that read files from `UnitTests/TestData/` go
@@ -185,6 +194,8 @@ Read the doc of the code you change before the first edit:
 - Tests of the code style profile and of the consistency of its catalog go
   into `Source/TestuCodeStyleProfile.pas`; every change of the catalog
   (`uCodeStyleProfileCatalog.pas`) must keep them passing.
+- Tests of PasDump (the string expression decoder, token lines, digest) go
+  into `Source/TestuPasDump.pas`.
 - Test methods are named `Test<WhatIsChecked>` (e.g.
   `TestNumbersExponentAndHex`) and declared in the `published` section.
 - Build test data paths relative to the executable, as the existing tests do:
@@ -206,8 +217,9 @@ Read the doc of the code you change before the first edit:
 
 ### Scripts (preferred)
 
-The scripts in the repository root load the Delphi environment and call
-MSBuild. They work from cmd, PowerShell (`.\test.cmd`) and Git Bash
+The scripts load the Delphi environment and call MSBuild. `test.cmd` and
+`build.cmd` are in the repository root, the comparison scripts in the folders
+of their tools. They work from cmd, PowerShell (`.\test.cmd`) and Git Bash
 (`./test.cmd`), and the current directory does not matter.
 
 - `test.cmd [Platform]` — builds `UnitTests\PasLexerTests.dproj` in the
@@ -222,8 +234,11 @@ MSBuild. They work from cmd, PowerShell (`.\test.cmd`) and Git Bash
   next to the executable in `Exe\` (MSBuild property `DCC_MapFile=3`, the
   `.dproj` stays unchanged); it is used to check the code layout of the
   benchmark. Any other value of the fourth parameter is an error.
-- `bench-compare.cmd` — compares the lexer speed of a commit (default `HEAD`)
-  and the working tree; see `docs/agents/lexer-performance.md`.
+- `Benchmark\bench-compare.cmd` — compares the lexer speed of a commit
+  (default `HEAD`) and the working tree; see `docs/agents/lexer-performance.md`.
+- `PasDump\lexer-compare.cmd` — compares the lexer tokens of a commit (default
+  `HEAD`) and the working tree on a corpus (default the Delphi 11 sources); see
+  `docs/agents/pas-dump.md`.
 - Exit code 0 means success. On another machine set `DELPHI_RSVARS` (path to
   `rsvars.bat` of Delphi 11) and `MSBUILD_EXE` (path to `MSBuild.exe`).
 - All configurations and platforms write the executables to the same `Exe\`

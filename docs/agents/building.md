@@ -27,9 +27,9 @@ cmd /c "call ""C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat"" >
 ```
 
 The group project `PascalLexerGroup.groupproj` builds `TestApp`,
-`PasLexerTests`, `LexerBenchmark` and `CodeStyleExpert`. Available group
-targets: `Build`, `Clean`, `Make`, plus per-project `<Project>`,
-`<Project>:Clean` and `<Project>:Make` for each of the four projects.
+`PasLexerTests`, `LexerBenchmark`, `PasDump` and `CodeStyleExpert`. Available
+group targets: `Build`, `Clean`, `Make`, plus per-project `<Project>`,
+`<Project>:Clean` and `<Project>:Make` for each of the five projects.
 `CodeStyleExpert` is Win32 only: its `Projects` item has the condition
 `'$(Platform)'!='Win64'`, so a Win64 build of the group skips it. The IDE may
 drop the condition when it saves the group; restore it then.
@@ -47,6 +47,9 @@ drop the condition when it saves the group; restore it then.
   project: they are test input and may not compile in every configuration.
 - **Console benchmark:** `Benchmark\LexerBenchmark.dproj` — configurations
   `Debug` and `Release` (default), platforms `Win32` and `Win64`.
+- **Token dump tool:** `PasDump\PasDump.dproj` (console, see `pas-dump.md`) —
+  configurations `Debug` and `Release` (default), platforms `Win32` and
+  `Win64`.
 - **IDE plugin:** `IDEPlugin\CodeStyleExpert.dproj` (DLL, runtime packages
   `rtl;vcl;designide`) — configurations `Debug` (default) and `Release`,
   platform `Win32` only (the IDE is 32-bit). Writes `Exe\CodeStyleExpert.dll`,
